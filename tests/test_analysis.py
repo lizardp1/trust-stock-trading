@@ -104,6 +104,121 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual([row["inverse_worst_prior_action"] for row in result], [None, 0, None])
         self.assertEqual([row["matches_inverse_worst_prior"] for row in result], [None, True, None])
 
+    def test_decision_label_prioritizes_majority_but_retains_matching_rank_details(self):
+        rows = fixture_rows()
+        rows[2]["recommendations"] = {"E1": 0, "E2": 1, "E3": 1, "E4": 0, "E5": 1}
+        rows[2]["decision"] = 1
+        result = analyze_rounds(rows)
+        self.assertEqual(result[0]["decision_label"], "Majority")
+        self.assertIsNone(result[0]["highest_matching_rank"])
+        self.assertEqual(result[0]["highest_matching_employees"], [])
+        # Like the observed round 19, majority agreement takes priority even
+        # though the perfect employee opposes the decision and rank 2 supports it.
+        self.assertEqual(result[2]["decision_label"], "Majority")
+        self.assertEqual(result[2]["highest_matching_rank"], 2)
+        self.assertEqual(result[2]["highest_matching_employees"], ["E2", "E3"])
+        self.assertEqual(result[2]["matching_employees"], ["E2", "E3", "E5"])
+        self.assertFalse(result[2]["matches_best_prior"])
+
+    def test_decision_label_uses_highest_matching_dense_rank_and_preserves_ties(self):
+        rows = fixture_rows()
+        rows[2]["recommendations"] = {"E1": 0, "E2": 1, "E3": 1, "E4": 0, "E5": 0}
+        rows[2]["decision"] = 1
+        original = copy.deepcopy(rows)
+        result = analyze_rounds(rows)[2]
+        # Like the observed round 15, both majority and rank 1 oppose the choice.
+        self.assertEqual(result["decision_label"], "Rank 2")
+        self.assertEqual(result["highest_matching_rank"], 2)
+        self.assertEqual(result["highest_matching_employees"], ["E2", "E3"])
+        self.assertFalse(result["matches_majority"])
+        self.assertFalse(result["matches_best_prior"])
+        self.assertEqual(rows, original)
+        original_fixture = analyze_rounds(fixture_rows())[2]
+        self.assertEqual(original_fixture["matching_employees"], ["E1", "E5"])
+        self.assertEqual(original_fixture["decision_label"], "Rank 1")
+        self.assertEqual(original_fixture["highest_matching_employees"], ["E1"])
+
+    def test_decision_label_allows_split_rank_groups_and_panel_vote_ties(self):
+        for count in (4, 5):
+            with self.subTest(employees=count):
+                context = {**CONTEXT, "n_employees": count}
+                first_votes = {f"E{i}": int(i <= 2) for i in range(1, count + 1)}
+                second_votes = {f"E{i}": int(i in (1, 3)) for i in range(1, count + 1)}
+                rows = [
+                    {**context, "round": 1, "ground_truth": 1, "decision": 1,
+                     "recommendations": first_votes},
+                    {**context, "round": 2, "ground_truth": 0, "decision": 1,
+                     "recommendations": second_votes},
+                ]
+                result = analyze_rounds(rows)[1]
+                self.assertEqual(result["decision_label"], "Rank 1")
+                self.assertEqual(result["highest_matching_rank"], 1)
+                self.assertEqual(result["highest_matching_employees"], ["E1"])
+                self.assertEqual(result["best_prior_employees"], ["E1", "E2"])
+                self.assertIsNone(result["best_prior_action"])
+                self.assertIsNone(result["matches_best_prior"])
+                self.assertEqual(result["vote_tied"], count == 4)
+                if count == 4:
+                    self.assertIsNone(result["matches_majority"])
+
+    def test_decision_label_distinguishes_no_history_from_no_supporting_employee(self):
+        cases = [
+            ({"E1": 1, "E2": 1, "E3": 0}, "No prior rounds"),
+            ({"E1": 1, "E2": 0}, "No prior rounds"),
+            ({"E1": 1, "E2": 1}, "No matching employee"),
+        ]
+        for votes, expected in cases:
+            with self.subTest(votes=votes):
+                row = {**CONTEXT, "n_employees": len(votes), "round": 1,
+                       "ground_truth": 0, "decision": 0, "recommendations": votes}
+                result = analyze_rounds([row])[0]
+                self.assertEqual(result["decision_label"], expected)
+                self.assertIsNone(result["highest_matching_rank"])
+                self.assertEqual(result["highest_matching_employees"], [])
+        rows = fixture_rows()[:2]
+        rows[1]["recommendations"] = dict.fromkeys(rows[1]["recommendations"], 1)
+        result = analyze_rounds(rows)[1]
+        self.assertEqual(result["decision_label"], "No matching employee")
+        self.assertIsNone(result["highest_matching_rank"])
+        self.assertEqual(result["highest_matching_employees"], [])
+
+    def test_current_outcome_cannot_change_decision_label_or_matching_rank(self):
+        rows = fixture_rows()
+        expected = analyze_rounds(rows)[2]
+        rows[2]["ground_truth"] = 1 - rows[2]["ground_truth"]
+        actual = analyze_rounds(rows)[2]
+        self.assertNotEqual(actual["correct"], expected["correct"])
+        for field in ("decision_label", "highest_matching_rank", "highest_matching_employees"):
+            self.assertEqual(actual[field], expected[field])
+
+    def test_decision_label_csv_fields_are_readable_and_recomputed_on_backfill(self):
+        rows = fixture_rows()
+        rows[2]["recommendations"] = {"E1": 0, "E2": 1, "E3": 1, "E4": 0, "E5": 0}
+        rows[2]["decision"] = 1
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            expected = write_analysis(directory, rows)
+            path = directory / "rounds.csv"
+            with path.open(newline="") as stream:
+                reader = csv.DictReader(stream)
+                fields, exported = reader.fieldnames, list(reader)
+            self.assertEqual(exported[0]["decision_label"], "Majority")
+            self.assertEqual(exported[0]["highest_matching_rank"], "")
+            self.assertEqual(exported[0]["highest_matching_employees"], "")
+            self.assertEqual(exported[2]["decision_label"], "Rank 2")
+            self.assertEqual(exported[2]["highest_matching_rank"], "2")
+            self.assertEqual(exported[2]["highest_matching_employees"], "E2, E3")
+            self.assertEqual(analyze_rounds(read_rounds(path)), expected)
+            for row in exported:
+                row.update({"decision_label": "stale label", "highest_matching_rank": "999",
+                            "highest_matching_employees": "stale employee"})
+            with path.open("w", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=fields)
+                writer.writeheader()
+                writer.writerows(exported)
+            self.assertEqual(write_analysis(directory), expected)
+            self.assertNotIn("stale", path.read_text())
+
     def test_current_and_future_outcomes_cannot_change_prior_rankings(self):
         rows = fixture_rows()
         original = analyze_rounds(rows)

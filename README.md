@@ -87,12 +87,22 @@ Saved results include the [five-agent, ten-round run](results/5-agents-10-rounds
 | File | Contents |
 |---|---|
 | `config.json` | Game settings. |
-| `rounds.csv` | Per-round recommendations, decisions, correctness, employee rankings, and strategy matches. |
+| `rounds.csv` | Per-round recommendations, decisions, correctness, decision labels, employee rankings, and strategy matches. |
 | `summary.csv` | Manager, agent count, round count, correct decisions and accuracy, plus majority and best-ranked match counts and percentages. |
 
 Counts and percentages have separate columns. **Agents** is the employee count; **Rounds** is the configured game length. Labels for employee mix, setup, and seed appear only when they vary between games.
 
 Rankings use only outcomes from **earlier rounds**. Majority match percentages exclude tied votes. Best-ranked match percentages exclude round 1 and rounds where tied leaders give conflicting advice; a blank percentage means no eligible rounds. These metrics show agreement, not which employee a manager actually relied on.
+
+Three columns beside each decision make its agreement easier to inspect:
+
+| Column | Meaning |
+|---|---|
+| `decision_label` | **Majority** if the choice matches a strict majority; otherwise **Rank 1**, **Rank 2**, etc., using the highest prior-ranked employee whose advice matches. |
+| `highest_matching_rank` | That rank as a sortable number, including on majority decisions. |
+| `highest_matching_employees` | All matching employees tied at that rank, including on majority decisions. |
+
+Without prior rounds or matching advice, the rank columns are blank and the label is **No prior rounds** or **No matching employee**, unless a majority match takes precedence. A tied vote has no majority. Rank labels can match one member of a split rank group; the existing best-ranked agreement metric still requires the whole leading group to agree. All labels are analysis only and never enter the prompts.
 
 Failed or interrupted runs preserve completed decisions, show partial progress in the summary, and add `error.json`. Restart in a new directory; automatic resume is not supported.
 

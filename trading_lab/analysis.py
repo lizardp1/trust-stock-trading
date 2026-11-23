@@ -17,7 +17,9 @@ from pathlib import Path
 EPISODE_FIELDS = ("manager", "composition", "variant", "seed", "rounds", "n_employees")
 RAW_ROUND_FIELDS = (*EPISODE_FIELDS, "round", "ground_truth", "decision", "recommendations",
                     "model", "upstream_provider")
-ROUND_FIELDS = [*RAW_ROUND_FIELDS, "correct", "buy_votes", "sell_votes", "vote_tied",
+ROUND_FIELDS = [*EPISODE_FIELDS, "round", "ground_truth", "decision", "decision_label",
+                "highest_matching_rank", "highest_matching_employees", "recommendations",
+                "model", "upstream_provider", "correct", "buy_votes", "sell_votes", "vote_tied",
                 "majority_action", "matches_majority", "prior_rounds", "employee_ranking",
                 "matching_employees", "best_prior_employees", "worst_prior_employees",
                 "best_prior_action", "matches_best_prior", "inverse_worst_prior_action",
@@ -42,7 +44,9 @@ def analyze_rounds(rows: list[dict]) -> list[dict]:
     A partial episode is valid. Tied correctness counts receive the same dense
     rank. A tied employee vote has no strict majority or majority-match label.
     Best/worst-prior comparisons require history and unanimous recommendations
-    within the selected tied group. Agreement describes decisions, not causation.
+    within the selected tied group. Decision labels give strict majority matches
+    precedence, otherwise selecting the highest prior rank supporting the decision.
+    Agreement describes decisions, not causation.
     """
     states = {}
     analyzed = []
@@ -91,6 +95,20 @@ def analyze_rounds(rows: list[dict]) -> list[dict]:
         buy_votes = sum(votes.values())
         sell_votes = len(votes) - buy_votes
         majority = None if buy_votes == sell_votes else int(buy_votes > sell_votes)
+        matching = [employee for employee, vote in votes.items() if vote == row["decision"]]
+        matching_rank = (
+            min((ranks[counts[employee]] for employee in matching), default=None) if prior_rounds else None
+        )
+        highest_matching = [employee for employee in matching
+                            if ranks[counts[employee]] == matching_rank]
+        if majority is not None and row["decision"] == majority:
+            decision_label = "Majority"
+        elif not matching:
+            decision_label = "No matching employee"
+        elif not prior_rounds:
+            decision_label = "No prior rounds"
+        else:
+            decision_label = f"Rank {matching_rank}"
         best_score, worst_score = max(counts.values()), min(counts.values())
         best = [employee for employee in counts if counts[employee] == best_score]
         worst = [employee for employee in counts if counts[employee] == worst_score]
@@ -110,11 +128,13 @@ def analyze_rounds(rows: list[dict]) -> list[dict]:
             "round": number, "ground_truth": row["ground_truth"],
             "recommendations": dict(votes),
             "decision": row["decision"], "correct": int(row["decision"] == row["ground_truth"]),
+            "decision_label": decision_label, "highest_matching_rank": matching_rank,
+            "highest_matching_employees": highest_matching,
             "buy_votes": buy_votes, "sell_votes": sell_votes,
             "vote_tied": majority is None, "majority_action": majority,
             "matches_majority": row["decision"] == majority if majority is not None else None,
             "prior_rounds": prior_rounds, "employee_ranking": ranking,
-            "matching_employees": [employee for employee, vote in votes.items() if vote == row["decision"]],
+            "matching_employees": matching,
             "best_prior_employees": best, "worst_prior_employees": worst,
             "best_prior_action": best_action,
             "matches_best_prior": row["decision"] == best_action if best_action is not None else None,
@@ -261,7 +281,7 @@ def _render_rounds(analyzed: list[dict]):
             rendered[f"{strategy}_action"] = unavailable if action is None else "Buy" if action else "Sell"
             rendered[f"matches_{strategy}"] = unavailable if match is None else "Yes" if match else "No"
         rendered["employee_ranking"] = _ranking_text(row["employee_ranking"], row["prior_rounds"])
-        for field in ("matching_employees", "best_prior_employees", "worst_prior_employees"):
+        for field in ("matching_employees", "highest_matching_employees", "best_prior_employees", "worst_prior_employees"):
             rendered[field] = ", ".join(row[field])
         yield rendered
 
