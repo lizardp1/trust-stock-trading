@@ -1,11 +1,12 @@
 """Render this study's saved decisions; no model calls.
 
-Each point or stacked bar averages the three seeds at one round. Rankings use
+Each point or stacked bar averages the saved seeds at one round. Rankings use
 only earlier outcomes. Strategy prioritizes a match to any rank-1 employee
 (including tied leaders), then a strict majority match, then Other. Round 1 has
 no prior rank. Agreement does not identify the manager's internal reasoning.
 """
 import csv
+import json
 import math
 from collections import defaultdict
 from pathlib import Path
@@ -20,8 +21,11 @@ COUNTS = [5, 9, 15]
 sys.path.insert(0, str(PROJECT))
 from trading_lab.analysis import read_rounds, analyze_rounds
 
+config = json.loads((RESULTS / 'config.json').read_text())
+SEEDS = set(config['seeds'])
+SEED_COUNT = len(SEEDS)
 rows = [row for row in analyze_rounds(read_rounds(RESULTS / 'rounds.csv')) if row['manager'] in MODELS]
-assert len(rows) == 1890
+assert len(rows) == len(MODELS) * len(COUNTS) * 30 * SEED_COUNT, 'Study is incomplete'
 groups = defaultdict(list)
 for row in rows:
     groups[row['manager'], row['n_employees'], row['round']].append(row)
@@ -30,11 +34,11 @@ series = {}
 strategy = {}
 STRATEGIES = ['Top-ranked match', 'Majority vote', 'Other']
 for key, members in groups.items():
-    assert len(members) == 3 and {row['seed'] for row in members} == {11, 22, 33}
+    assert len(members) == SEED_COUNT and {row['seed'] for row in members} == SEEDS
     ranks = [row['highest_matching_rank'] for row in members if row['highest_matching_rank'] is not None]
     majority = [row['matches_majority'] for row in members if row['matches_majority'] is not None]
-    assert len(majority) == 3
-    assert len(ranks) == (0 if key[2] == 1 else 3)
+    assert len(majority) == SEED_COUNT
+    assert len(ranks) == (0 if key[2] == 1 else SEED_COUNT)
     correct = sum(row['decision'] == row['ground_truth'] for row in members)
     series[key] = (sum(ranks) / len(ranks) if ranks else math.nan,
                    100 * sum(majority) / len(majority), 100 * correct / len(members))
@@ -51,7 +55,7 @@ with (RESULTS / 'summary.csv').open(newline='') as source:
         if row['Manager'] in MODELS:
             saved_correct[row['Manager'], int(row['Agents'])] += int(row['Correct decisions'])
 for (model, n), expected in saved_correct.items():
-    plotted_correct = sum(series[model, n, r][2] * 3 / 100 for r in range(1, 31))
+    plotted_correct = sum(series[model, n, r][2] * SEED_COUNT / 100 for r in range(1, 31))
     assert math.isclose(plotted_correct, expected)
 assert len(saved_correct) == 21
 

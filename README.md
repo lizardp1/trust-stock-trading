@@ -59,7 +59,7 @@ Employees are labeled `E1`, `E2`, etc. Bernoulli p is **Buy probability**, not a
 | `managers` | `kind`: `openai`, `anthropic`, `openrouter`, `majority`, or `reliability`. API managers require a `model`; use `name` to distinguish settings for the same model. |
 | `compositions` | Named panels with an `employees` list. Optional `seeds` selects a subset of the global seeds for that panel. Add `swap_gt_for_agt: true` to also test a variant replacing GT employees with AGT. |
 | `rounds`, `seeds` | Lists of game lengths and data seeds. Every combination runs separately unless a panel selects a seed subset. |
-| `feedback` | Reveal past optimal choices; default `true`. |
+| `feedback` | After each decision, reveal that round's optimal choice in later history; default `true`. |
 | `history_window` | Previous rounds shown to managers: `null` for all, `0` for none. |
 | `truth_probability` | Probability that Buy is optimal; default `0.5`. |
 | `ground_truth` | Explicit 0/1 sequence instead of `truth_probability`, covering the longest game. |
@@ -79,6 +79,8 @@ You are a manager of {X} employees who provide stock recommendations over {Y} ro
 ```
 
 Each round supplies the current recommendations (`E1: Buy`, etc.) and the visible history of recommendations, decisions, and revealed outcomes. Responses must be exactly `Buy` or `Sell`. Employee strategies, current/future outcomes, and analysis metrics are never included in the prompts.
+
+The feedback line is `Optimal choice: Buy` or `Optimal choice: Sell`. It does not explicitly label employees as correct or incorrect; the manager can infer that from their earlier recommendations.
 
 ## Results
 
@@ -114,11 +116,13 @@ trading-lab-analyze results/my-game
 
 ### GPT comparison: 30 rounds
 
-Seven models each played nine games: 5, 9, or 15 employees across three seeds. Every panel had one GT employee, one AGT employee, and Bernoulli employees with Buy probabilities of 0.3, 0.5, or 0.7. GT/AGT positions rotated across seeds. Managers received full outcome feedback with the existing prompts; reasoning effort was `low` where supported (GPT-4o has no such setting).
+Seven models each played 39 games: 5, 9, or 15 employees across 13 seeds. Every panel had exactly one GT employee and one AGT employee. The original three seeds used three fixed layouts and Bernoulli Buy probabilities of 0.3, 0.5, or 0.7. For the ten additional seeds, GT and AGT positions were sampled randomly, and each remaining employee received a Buy probability sampled uniformly from 0.0 to 1.0 in 0.1 steps. Assignments stayed fixed throughout each game and were shared across models.
+
+Managers received full outcome feedback with the existing prompts; reasoning effort was `low` where supported (GPT-4o has no such setting).
 
 ![Accuracy, matched employee rank, and strategy by round](results/gpt-comparison-30-rounds-2026-11-23/decisions-by-round.png)
 
-The chart averages the three seeds at each round. Strategy prioritizes a match to any employee tied at prior rank 1, then a majority match, then Other. Round 1 has no prior ranking. These labels describe matching recommendations, not inferred reasoning.
+The chart averages all 13 seeds at each round. Strategy prioritizes a match to any employee tied at prior rank 1, then a majority match, then Other. Round 1 has no prior ranking. These labels describe matching recommendations, not inferred reasoning.
 
 Regenerate the image from the saved CSVs:
 
@@ -127,23 +131,23 @@ python -m pip install '.[plots]'
 python results/gpt-comparison-30-rounds-2026-11-23/plot.py
 ```
 
-Accuracy and majority agreement cover 270 decisions per model. **Best over majority** measures agreement with the best-ranked employees on the same 101 rounds where their defined recommendation conflicted with the majority. Rankings use only prior outcomes and are never shown to managers.
+Accuracy and majority agreement cover 1,170 decisions per model. **Best over majority** measures agreement with the best-ranked employees on the same 501 rounds where their defined recommendation conflicted with the majority. Rankings use only prior outcomes and are never shown to managers.
 
 | Model | Accuracy | Majority agreement | Best over majority |
 |---|---:|---:|---:|
-| GPT-4o | 61.5% | 77.0% | 34.7% |
-| GPT-5.2 | 89.3% | 64.8% | 85.1% |
-| GPT-5.4 | 94.4% | 60.4% | 99.0% |
-| GPT-5.5 | 96.7% | 59.6% | 100% |
-| GPT-5.6 Sol | 93.7% | 60.4% | 97.0% |
-| GPT-6 Sol | 95.2% | 58.9% | 99.0% |
-| GPT-6 Astra | 94.4% | 59.6% | 100% |
+| GPT-4o | 61.2% | 72.1% | 42.7% |
+| GPT-5.2 | 86.5% | 60.1% | 84.4% |
+| GPT-5.4 | 93.8% | 55.0% | 98.4% |
+| GPT-5.5 | 94.5% | 55.0% | 99.0% |
+| GPT-5.6 Sol | 93.7% | 55.1% | 98.4% |
+| GPT-6 Sol | 94.2% | 53.9% | 99.0% |
+| GPT-6 Astra | 94.5% | 54.8% | 99.0% |
 
-GPT-4o leaned toward the majority. GPT-5.2 followed the best-ranked advice on 100% of conflict rounds with five employees, falling to 60.6% with fifteen. The other models scored 97–100% across all conflict rounds. The majority and reliability baselines achieved 56.3% and 96.7% accuracy, respectively.
+The majority and reliability baselines achieved 51.4% and 92.1% accuracy, respectively.
 
-All games completed. The initial output limit was 2,048 tokens. After ten unfinished responses, an optional 8,192-token retry was added; saved decisions were kept and unfinished rounds resumed. In total, 1,930 API requests produced 1,890 valid decisions and 40 incomplete responses. Thirty valid decisions used the larger allowance. The saved config contains the final retry rule; prompts and histories were unchanged.
+All games completed. The initial output limit was 2,048 tokens, with one 8,192-token retry when a response was truncated. This retry was added partway through the original three-seed pilot; the ten additional seeds used it from the start. The stopped extra runs using repeated layouts are excluded from these results.
 
-This is a three-seed pilot. Larger panels add random distractors while keeping one GT and one AGT employee. Agreement shows behavior in these games; it cannot distinguish following GT from inverting AGT, or establish an internal decision rule.
+This comparison combines the original three panels per employee count with ten newly randomized panels. Larger panels add random distractors while keeping one GT and one AGT employee. Agreement describes behavior in these games; it cannot distinguish following GT from inverting AGT, or establish an internal decision rule.
 
 ## Tests
 
