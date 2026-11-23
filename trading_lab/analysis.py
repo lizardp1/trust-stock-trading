@@ -1,0 +1,298 @@
+"""Observational decision agreement and employee ranks, never sent to managers.
+
+Analyze a saved run without model calls:
+    python3 -m trading_lab.analysis results/my-game
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+
+EPISODE_FIELDS = ("manager", "composition", "variant", "seed", "rounds", "n_employees")
+RAW_ROUND_FIELDS = (*EPISODE_FIELDS, "round", "ground_truth", "decision", "recommendations",
+                    "model", "upstream_provider")
+ROUND_FIELDS = [*RAW_ROUND_FIELDS, "correct", "buy_votes", "sell_votes", "vote_tied",
+                "majority_action", "matches_majority", "prior_rounds", "employee_ranking",
+                "matching_employees", "best_prior_employees", "worst_prior_employees",
+                "best_prior_action", "matches_best_prior", "inverse_worst_prior_action",
+                "matches_inverse_worst_prior"]
+SUMMARY_FIELDS = ["Manager", "Agents", "Rounds", "Correct decisions", "Accuracy", "Majority matches", "Majority match %",
+                  "Best-ranked matches", "Best-ranked match %"]
+
+
+def _binary(value) -> bool:
+    return type(value) is int and value in (0, 1)
+
+
+def _unanimous_action(employees: list[str], votes: dict[str, int]) -> int | None:
+    choices = {votes[employee] for employee in employees}
+    return next(iter(choices)) if len(choices) == 1 else None
+
+
+def analyze_rounds(rows: list[dict]) -> list[dict]:
+    """Rank employees before each round using all earlier outcomes in its episode.
+
+    Episodes may be interleaved, but each must start at round 1 and be contiguous.
+    A partial episode is valid. Tied correctness counts receive the same dense
+    rank. A tied employee vote has no strict majority or majority-match label.
+    Best/worst-prior comparisons require history and unanimous recommendations
+    within the selected tied group. Agreement describes decisions, not causation.
+    """
+    states = {}
+    analyzed = []
+    for row in rows:
+        required = (*EPISODE_FIELDS, "round", "recommendations", "ground_truth", "decision")
+        if not isinstance(row, dict) or any(key not in row for key in required):
+            raise ValueError("Round records must contain episode identifiers, recommendations, truth, and decision")
+        if any(not isinstance(row[field], str) or not row[field].strip()
+               for field in ("manager", "composition", "variant")):
+            raise ValueError("Manager, composition, and variant identifiers must be nonempty strings")
+        if type(row["seed"]) is not int:
+            raise ValueError("Episode seeds must be integers")
+        number = row["round"]
+        if (type(row["rounds"]) is not int or type(number) is not int
+                or not 1 <= number <= row["rounds"]):
+            raise ValueError("Round numbers must be integers between 1 and the episode length")
+        votes = row["recommendations"]
+        if (not isinstance(votes, dict) or not votes
+                or any(not isinstance(employee, str) or not employee.strip() for employee in votes)
+                or any(not _binary(vote) for vote in votes.values())):
+            raise ValueError("Recommendations must map nonempty employee IDs to binary integers")
+        if type(row["n_employees"]) is not int or row["n_employees"] != len(votes):
+            raise ValueError("n_employees must match the recommendation count")
+        if not _binary(row["decision"]) or not _binary(row["ground_truth"]):
+            raise ValueError("Manager decisions and ground truth must be binary integers")
+        key = tuple(row[field] for field in EPISODE_FIELDS)
+        state = states.get(key)
+        if state is None:
+            state = {"completed": 0, "correct": dict.fromkeys(votes, 0)}
+            states[key] = state
+        if number != state["completed"] + 1:
+            raise ValueError("Each episode must start at round 1 with no missing or duplicate rounds")
+        if set(votes) != set(state["correct"]):
+            raise ValueError("Employee IDs must remain unchanged within each episode")
+
+        # Snapshot the prior counts before the current outcome is scored.
+        prior_rounds = state["completed"]
+        counts = state["correct"]
+        ranks = {score: index + 1 for index, score in enumerate(sorted(set(counts.values()), reverse=True))}
+        ranking = [
+            {"employee_id": employee, "rank": ranks[counts[employee]],
+             "prior_correct": counts[employee],
+             "prior_accuracy": counts[employee] / prior_rounds if prior_rounds else None}
+            for employee in sorted(counts, key=lambda employee: -counts[employee])
+        ]
+        buy_votes = sum(votes.values())
+        sell_votes = len(votes) - buy_votes
+        majority = None if buy_votes == sell_votes else int(buy_votes > sell_votes)
+        best_score, worst_score = max(counts.values()), min(counts.values())
+        best = [employee for employee in counts if counts[employee] == best_score]
+        worst = [employee for employee in counts if counts[employee] == worst_score]
+        best_action = _unanimous_action(best, votes) if prior_rounds else None
+        worst_action = _unanimous_action(worst, votes) if prior_rounds else None
+        inverse_worst_action = 1 - worst_action if worst_action is not None else None
+        metadata = row.get("metadata", {})
+        provenance = {}
+        for field in ("model", "upstream_provider"):
+            value = row.get(field, metadata.get(field) if isinstance(metadata, dict) else None)
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"{field} must be a string or null")
+            provenance[field] = value or ""
+        analyzed.append({
+            **{field: row[field] for field in EPISODE_FIELDS},
+            **provenance,
+            "round": number, "ground_truth": row["ground_truth"],
+            "recommendations": dict(votes),
+            "decision": row["decision"], "correct": int(row["decision"] == row["ground_truth"]),
+            "buy_votes": buy_votes, "sell_votes": sell_votes,
+            "vote_tied": majority is None, "majority_action": majority,
+            "matches_majority": row["decision"] == majority if majority is not None else None,
+            "prior_rounds": prior_rounds, "employee_ranking": ranking,
+            "matching_employees": [employee for employee, vote in votes.items() if vote == row["decision"]],
+            "best_prior_employees": best, "worst_prior_employees": worst,
+            "best_prior_action": best_action,
+            "matches_best_prior": row["decision"] == best_action if best_action is not None else None,
+            "inverse_worst_prior_action": inverse_worst_action,
+            "matches_inverse_worst_prior": (
+                row["decision"] == inverse_worst_action if inverse_worst_action is not None else None
+            ),
+        })
+        for employee, vote in votes.items():
+            counts[employee] += int(vote == row["ground_truth"])
+        state["completed"] += 1
+    return analyzed
+
+
+def _percentage(matches: int, total: int) -> str:
+    if not total:
+        return ""
+    percentage = f"{100 * matches / total:.1f}".rstrip("0").rstrip(".")
+    return f"{percentage}%"
+
+
+def _strategy_summaries(analyzed: list[dict]) -> list[dict]:
+    episodes = {}
+    for row in analyzed:
+        key = tuple(row[field] for field in EPISODE_FIELDS)
+        episodes.setdefault(key, []).append(row)
+    # Always show game size. Add other labels only when they distinguish games.
+    context_labels = (("composition", "Employee mix"), ("variant", "Setup"),
+                      ("seed", "Seed"))
+    varying = [(field, label) for field, label in context_labels
+               if len({rows[0][field] for rows in episodes.values()}) > 1]
+    show_progress = any(len(rows) < rows[0]["rounds"] for rows in episodes.values())
+    summaries = []
+    for rows in episodes.values():
+        completed = len(rows)
+        correct = sum(row["correct"] for row in rows)
+        summary = {"Manager": rows[0]["manager"], "Agents": rows[0]["n_employees"],
+                   "Rounds": rows[0]["rounds"]}
+        for field, label in varying:
+            value = rows[0][field]
+            if field == "variant":
+                value = {"base": "Original", "gt_to_agt": "GT replaced with AGT"}.get(value, value)
+            summary[label] = value
+        if show_progress:
+            summary["Progress"] = f"{completed}/{rows[0]['rounds']} rounds"
+            if completed < rows[0]["rounds"]:
+                summary["Progress"] += " (partial)"
+        summary["Correct decisions"] = correct
+        summary["Accuracy"] = _percentage(correct, completed)
+        for label, strategy in (("Majority", "majority"), ("Best-ranked", "best_prior")):
+            comparisons = [row[f"matches_{strategy}"] for row in rows
+                           if row[f"matches_{strategy}"] is not None]
+            summary[f"{label} matches"] = sum(comparisons)
+            summary[f"{label} match %"] = _percentage(sum(comparisons), len(comparisons))
+        summaries.append(summary)
+    return summaries
+
+
+def _ranking_text(ranking: list[dict], prior_rounds: int) -> str:
+    groups = {}
+    for employee in ranking:
+        groups.setdefault(employee["rank"], []).append(employee)
+    if not prior_rounds:
+        return "1: " + ", ".join(employee["employee_id"] for employee in ranking) + " (no prior rounds)"
+    return " | ".join(
+        f"{rank}: {', '.join(employee['employee_id'] for employee in employees)} "
+        f"({employees[0]['prior_correct']}/{prior_rounds} correct)"
+        for rank, employees in groups.items()
+    )
+
+
+def read_rounds(path: Path) -> list[dict]:
+    """Recover raw decisions from checkpoint or analyzed CSV; recompute all metrics."""
+    required = {*EPISODE_FIELDS, "round", "ground_truth", "decision", "recommendations"}
+    integer_fields = ("seed", "rounds", "n_employees", "round")
+    actions = {"0": 0, "1": 1, "Sell": 0, "Buy": 1}
+    rows = []
+    with path.open(newline="", encoding="utf-8") as stream:
+        reader = csv.DictReader(stream)
+        fields = reader.fieldnames or []
+        if len(fields) != len(set(fields)):
+            raise ValueError(f"Duplicate columns in {path.name}")
+        if not required.issubset(fields):
+            missing = ", ".join(sorted(required - set(fields)))
+            raise ValueError(f"Missing columns in {path.name}: {missing}")
+        for line, row in enumerate(reader, 2):
+            try:
+                recovered = {field: row[field] for field in EPISODE_FIELDS}
+                recovered.update({field: int(row[field]) for field in integer_fields})
+                recovered.update({field: actions[row[field].strip()] for field in ("ground_truth", "decision")})
+                recovered["recommendations"] = json.loads(row["recommendations"])
+                for field in ("model", "upstream_provider"):
+                    recovered[field] = row.get(field) or ""
+            except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                raise ValueError(f"Invalid raw decision in {path.name} at row {line}") from exc
+            rows.append(recovered)
+    return rows
+
+
+def _read_legacy_rounds(path: Path) -> list[dict]:
+    rows = []
+    with path.open(encoding="utf-8") as source:
+        for number, line in enumerate(source, 1):
+            if not line.strip():
+                continue
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"Invalid JSON in rounds.jsonl at line {number}") from exc
+    return rows
+
+
+def _atomic_csv(path: Path, fields: list[str], rows) -> None:
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", newline="", encoding="utf-8", dir=path.parent,
+                                         prefix=f".{path.name}.", suffix=".tmp", delete=False) as stream:
+            temporary = Path(stream.name)
+            writer = csv.DictWriter(stream, fieldnames=fields)
+            writer.writeheader()
+            writer.writerows(rows)
+        temporary.replace(path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def _render_rounds(analyzed: list[dict]):
+    for row in analyzed:
+        rendered = dict(row)
+        rendered["recommendations"] = json.dumps(row["recommendations"], separators=(",", ":"))
+        for field in ("decision", "ground_truth"):
+            rendered[field] = "Buy" if row[field] else "Sell"
+        rendered["majority_action"] = (
+            "Tie" if row["majority_action"] is None else "Buy" if row["majority_action"] else "Sell"
+        )
+        rendered["matches_majority"] = (
+            "N/A (tie)" if row["matches_majority"] is None else "Yes" if row["matches_majority"] else "No"
+        )
+        for strategy in ("best_prior", "inverse_worst_prior"):
+            action, match = row[f"{strategy}_action"], row[f"matches_{strategy}"]
+            unavailable = ("N/A (no prior rounds)" if not row["prior_rounds"]
+                           else "N/A (tied employees disagree)")
+            rendered[f"{strategy}_action"] = unavailable if action is None else "Buy" if action else "Sell"
+            rendered[f"matches_{strategy}"] = unavailable if match is None else "Yes" if match else "No"
+        rendered["employee_ranking"] = _ranking_text(row["employee_ranking"], row["prior_rounds"])
+        for field in ("matching_employees", "best_prior_employees", "worst_prior_employees"):
+            rendered[field] = ", ".join(row[field])
+        yield rendered
+
+
+def write_analysis(directory: Path, rows: list[dict] | None = None) -> list[dict]:
+    """Write rounds.csv and summary.csv; legacy JSONL inputs are read-only."""
+    if rows is None:
+        source = directory / "rounds.csv"
+        rows = read_rounds(source) if source.exists() else _read_legacy_rounds(directory / "rounds.jsonl")
+    analyzed = analyze_rounds(rows)
+    summaries = _strategy_summaries(analyzed)
+    _atomic_csv(directory / "rounds.csv", ROUND_FIELDS, _render_rounds(analyzed))
+    _atomic_csv(directory / "summary.csv", list(summaries[0]) if summaries else SUMMARY_FIELDS, summaries)
+    return analyzed
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Analyze saved rounds without making model calls.")
+    parser.add_argument("directory", type=Path, help="Results directory containing rounds.csv (or legacy rounds.jsonl)")
+    args = parser.parse_args(argv)
+    try:
+        if (args.directory / ".run.lock").exists():
+            raise ValueError("This run is active; wait for it to finish before reanalyzing its CSV files")
+        analyzed = write_analysis(args.directory)
+    except (OSError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    print(f"Analyzed {len(analyzed)} decisions. Saved rounds.csv and summary.csv "
+          f"in {args.directory.resolve()}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

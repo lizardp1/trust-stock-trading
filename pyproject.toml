@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=65", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trading-lab"
+dynamic = ["version"]
+description = "Reproducible employee/manager decision games and observational strategy analysis"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+openai = ["openai==2.28.0"]
+anthropic = ["anthropic==2.12.0"]
+openrouter = ["openai==2.28.0"]
+all = ["openai==2.28.0", "anthropic==2.12.0"]
+
+[project.scripts]
+trading-lab = "trading_lab.__main__:main"
+trading-lab-analyze = "trading_lab.analysis:main"
+
+[tool.setuptools]
+packages = ["trading_lab"]
+include-package-data = false
+
+[tool.setuptools.dynamic]
+version = {attr = "trading_lab.__version__"}
