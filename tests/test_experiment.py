@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from collections import Counter
 import unittest
 
 from trading_lab.experiment import (
@@ -11,6 +12,7 @@ from trading_lab.experiment import (
     parse_employee,
     replace_gt,
     run_episode,
+    shuffle_strategy_sources,
 )
 from trading_lab.managers import Decision, ReliabilityManager
 
@@ -129,6 +131,65 @@ class DataGenerationTests(unittest.TestCase):
         for override in invalid:
             with self.subTest(override=override), self.assertRaises(ValueError):
                 generate_data(**(base | override))
+
+    def test_shuffle_preserves_strategy_mix_and_changes_every_source(self):
+        employees = [parse_employee(spec, i) for i, spec in enumerate(
+            ['gt', 'agt', 'bernoulli:0.3', 'bernoulli:0.3', 'bernoulli:0.7', 'bernoulli:0.7'])]
+        types = {e.employee_id: (e.strategy, e.p) for e in employees}
+        permutations = set()
+        for seed in range(20):
+            sources = shuffle_strategy_sources(employees, seed)
+            self.assertEqual(sources, shuffle_strategy_sources(employees, seed))
+            self.assertEqual(set(sources), set(types))
+            self.assertEqual(set(sources.values()), set(types))
+            self.assertTrue(all(e != source and types[e] != types[source] for e, source in sources.items()))
+            self.assertEqual(Counter(types.values()), Counter(types[source] for source in sources.values()))
+            permutations.add(tuple(sources.values()))
+        self.assertGreater(len(permutations), 1)
+
+    def test_shuffle_handles_unavoidable_duplicate_strategy_without_leaving_ids_fixed(self):
+        employees = [parse_employee(spec, i) for i, spec in enumerate(
+            ['gt', 'agt', 'bernoulli:0.7', 'bernoulli:0.7', 'bernoulli:0.7'])]
+        types = {e.employee_id: (e.strategy, e.p) for e in employees}
+        for seed in range(20):
+            sources = shuffle_strategy_sources(employees, seed)
+            self.assertTrue(all(e != source for e, source in sources.items()))
+            self.assertEqual(sum(types[e] == types[source] for e, source in sources.items()), 1)
+            self.assertNotEqual(types['E1'], types[sources['E1']])
+            self.assertNotEqual(types['E2'], types[sources['E2']])
+
+    def test_shuffle_boundary_moves_whole_streams_and_preserves_majority(self):
+        employees = [parse_employee(spec, i) for i, spec in enumerate(
+            ['gt', 'agt', 'bernoulli:0', 'bernoulli:1'])]
+        mapping = {'E1': 'E2', 'E2': 'E3', 'E3': 'E4', 'E4': 'E1'}
+        original_truth, original = generate_data(employees, 6, 9, ground_truth=[0, 1, 1, 0, 0, 1])
+        truth, shuffled = generate_data(employees, 6, 9, ground_truth=original_truth,
+                                       shuffle_after_round=2, shuffle_sources=mapping)
+        self.assertEqual(truth, original_truth)
+        self.assertEqual(shuffled[:2], original[:2])
+        self.assertEqual(shuffled[2:], [{e: row[source] for e, source in mapping.items()} for row in original[2:]])
+        self.assertEqual([sum(row.values()) for row in shuffled], [sum(row.values()) for row in original])
+        for row, outcome in zip(shuffled[2:], truth[2:]):
+            self.assertEqual(row['E4'], outcome)
+            self.assertEqual(row['E1'], 1 - outcome)
+        manager = RecordingManager()
+        run_episode(manager, truth, shuffled)
+        at_change = manager.observations[2]
+        self.assertEqual([h['recommendations'] for h in at_change['history']], original[:2])
+        self.assertEqual(set(at_change), {'round', 'total_rounds', 'recommendations', 'history', 'feedback_enabled'})
+
+    def test_shuffle_rejects_invalid_boundaries_and_source_maps(self):
+        for after in (0, -1, True, 3, 4, 1.5, '1'):
+            with self.subTest(after=after), self.assertRaises(ValueError):
+                generate_data(self.employees, 3, 1, shuffle_after_round=after)
+        identity = {e.employee_id: e.employee_id for e in self.employees}
+        for sources in (identity, {}, {'E1': 'E2'}, ['E2', 'E3', 'E4', 'E1']):
+            with self.subTest(sources=sources), self.assertRaises(ValueError):
+                generate_data(self.employees, 3, 1, shuffle_after_round=1, shuffle_sources=sources)
+        with self.assertRaises(ValueError):
+            generate_data(self.employees, 3, 1, shuffle_sources=identity)
+        with self.assertRaises(ValueError):
+            generate_data([Employee('E1', 'gt')], 3, 1, shuffle_after_round=1)
 
 
 class EpisodeTests(unittest.TestCase):

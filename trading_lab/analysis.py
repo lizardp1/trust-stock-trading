@@ -156,7 +156,7 @@ def _percentage(matches: int, total: int) -> str:
     return f"{percentage}%"
 
 
-def _strategy_summaries(analyzed: list[dict]) -> list[dict]:
+def _strategy_summaries(analyzed: list[dict], shuffle_after_round: int | None = None) -> list[dict]:
     episodes = {}
     for row in analyzed:
         key = tuple(row[field] for field in EPISODE_FIELDS)
@@ -184,6 +184,12 @@ def _strategy_summaries(analyzed: list[dict]) -> list[dict]:
                 summary["Progress"] += " (partial)"
         summary["Correct decisions"] = correct
         summary["Accuracy"] = _percentage(correct, completed)
+        if shuffle_after_round is not None:
+            for label, phase in (("before", [r for r in rows if r['round'] <= shuffle_after_round]),
+                                 ("after", [r for r in rows if r['round'] > shuffle_after_round])):
+                phase_correct = sum(r['correct'] for r in phase)
+                summary[f"Correct {label} shuffle"] = phase_correct
+                summary[f"Accuracy {label} shuffle"] = _percentage(phase_correct, len(phase))
         for label, strategy in (("Majority", "majority"), ("Best-ranked", "best_prior")):
             comparisons = [row[f"matches_{strategy}"] for row in rows
                            if row[f"matches_{strategy}"] is not None]
@@ -292,7 +298,13 @@ def write_analysis(directory: Path, rows: list[dict] | None = None) -> list[dict
         source = directory / "rounds.csv"
         rows = read_rounds(source) if source.exists() else _read_legacy_rounds(directory / "rounds.jsonl")
     analyzed = analyze_rounds(rows)
-    summaries = _strategy_summaries(analyzed)
+    config_path = directory / "config.json"
+    config = json.loads(config_path.read_text(encoding="utf-8")) if config_path.exists() else {}
+    shuffle_after = config.get("shuffle_after_round")
+    if shuffle_after is not None and (type(shuffle_after) is not int or shuffle_after < 1
+                                     or any(shuffle_after >= r['rounds'] for r in rows)):
+        raise ValueError("shuffle_after_round must be an integer before the end of every game")
+    summaries = _strategy_summaries(analyzed, shuffle_after)
     _atomic_csv(directory / "rounds.csv", ROUND_FIELDS, _render_rounds(analyzed))
     _atomic_csv(directory / "summary.csv", list(summaries[0]) if summaries else SUMMARY_FIELDS, summaries)
     return analyzed

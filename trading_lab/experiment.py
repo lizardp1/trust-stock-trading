@@ -6,6 +6,7 @@ import copy
 import hashlib
 import math
 import random
+from collections import defaultdict
 from dataclasses import dataclass, replace
 from typing import Callable
 
@@ -54,9 +55,54 @@ def replace_gt(employees: list[Employee]) -> list[Employee]:
             else employee for employee in employees]
 
 
+def shuffle_strategy_sources(employees: list[Employee], seed: int) -> dict[str, str]:
+    """Map each employee to another's strategy, minimizing unchanged strategy types.
+
+    Identical strategies can make some unchanged types unavoidable. Rotating
+    grouped strategies by the largest group size attains that minimum while
+    moving every source ID. The independent stream leaves game data unchanged.
+    """
+    if len(employees) < 2 or len({e.employee_id for e in employees}) != len(employees):
+        raise ValueError("A strategy shuffle requires at least two distinct employees")
+    if type(seed) is not int:
+        raise ValueError("seed must be an integer")
+    groups = defaultdict(list)
+    for employee in employees:
+        groups[(employee.strategy, employee.p)].append(employee.employee_id)
+    rng = _rng(seed, "strategy_shuffle")
+    blocks = list(groups.values())
+    rng.shuffle(blocks)
+    for block in blocks:
+        rng.shuffle(block)
+    ordered = [employee for block in blocks for employee in block]
+    largest = max(map(len, blocks))
+    offset = largest if largest < len(ordered) else 1
+    sources = dict(zip(ordered, ordered[offset:] + ordered[:offset]))
+    return {employee.employee_id: sources[employee.employee_id] for employee in employees}
+
+
+def validate_shuffle_sources(employees: list[Employee], sources: dict[str, str]) -> None:
+    """Validate a recorded permutation, including the duplicate-strategy limit."""
+    identities = {e.employee_id for e in employees}
+    if (not isinstance(sources, dict) or set(sources) != identities
+            or any(not isinstance(value, str) for value in sources.values())
+            or set(sources.values()) != identities
+            or any(employee == source for employee, source in sources.items())):
+        raise ValueError("shuffle_sources must move every strategy to a different employee")
+    strategies = {e.employee_id: (e.strategy, e.p) for e in employees}
+    sizes = defaultdict(int)
+    for value in strategies.values():
+        sizes[value] += 1
+    unavoidable = max(0, 2 * max(sizes.values()) - len(employees))
+    unchanged = sum(strategies[employee] == strategies[source] for employee, source in sources.items())
+    if unchanged != unavoidable:
+        raise ValueError("shuffle_sources must change as many distinct strategies as possible")
+
+
 def generate_data(
     employees: list[Employee], rounds: int, seed: int,
     truth_probability: float = 0.5, ground_truth: list[int] | None = None,
+    shuffle_after_round: int | None = None, shuffle_sources: dict[str, str] | None = None,
 ) -> tuple[list[int], list[dict[str, int]]]:
     if type(rounds) is not int or rounds < 1:
         raise ValueError("rounds must be a positive integer")
@@ -70,6 +116,14 @@ def generate_data(
             raise ValueError(f"Unknown strategy: {employee.strategy}")
         if employee.strategy == "bernoulli":
             probability(employee.p)
+    if shuffle_after_round is not None:
+        if type(shuffle_after_round) is not int or not 1 <= shuffle_after_round < rounds:
+            raise ValueError("shuffle_after_round must be an integer between 1 and rounds - 1")
+        if shuffle_sources is None:
+            shuffle_sources = shuffle_strategy_sources(employees, seed)
+        validate_shuffle_sources(employees, shuffle_sources)
+    elif shuffle_sources is not None:
+        raise ValueError("shuffle_sources requires shuffle_after_round")
     if ground_truth is not None:
         if len(ground_truth) < rounds or any(type(y) is not int or y not in (0, 1)
                                             for y in ground_truth):
@@ -91,6 +145,12 @@ def generate_data(
                 action = int(streams[employee.employee_id].random() < employee.p)
             row[employee.employee_id] = action
         votes.append(row)
+    if shuffle_after_round is not None:
+        # Move whole strategy streams, preserving the paired majority each round.
+        votes[shuffle_after_round:] = [
+            {employee.employee_id: row[shuffle_sources[employee.employee_id]] for employee in employees}
+            for row in votes[shuffle_after_round:]
+        ]
     return truth, votes
 
 

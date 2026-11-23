@@ -47,6 +47,7 @@ Employees are labeled `E1`, `E2`, etc. Bernoulli p is **Buy probability**, not a
 | `managers` | `kind`: `openai`, `anthropic`, `openrouter`, `majority`, or `reliability`. API managers require a `model`; use `name` to distinguish settings for the same model. |
 | `compositions` | Named panels with an `employees` list. Optional `seeds` selects a subset of the global seeds for that panel. Add `swap_gt_for_agt: true` to also test a variant replacing GT employees with AGT. |
 | `rounds`, `seeds` | Lists of game lengths and data seeds. Every combination runs separately unless a panel selects a seed subset. |
+| `shuffle_after_round` | Optional. Reassign existing strategy streams after this round while retaining employee IDs and history. Saved per-seed `shuffle_sources` maps record the assignments. |
 | `feedback` | After each decision, reveal that round's optimal choice in later history; default `true`. |
 | `history_window` | Previous rounds shown to managers: `null` for all, `0` for none. |
 | `truth_probability` | Probability that Buy is optimal; default `0.5`. |

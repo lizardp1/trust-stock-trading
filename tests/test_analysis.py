@@ -38,6 +38,24 @@ def fixture_rows():
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_shuffle_summary_has_observed_phase_counts_without_resetting_ranks(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            (directory/'config.json').write_text(json.dumps({'shuffle_after_round': 2}))
+            analyzed = write_analysis(directory, fixture_rows())
+            self.assertEqual(analyzed, analyze_rounds(fixture_rows()))
+            with (directory/'summary.csv').open(newline='') as stream:
+                summary = next(csv.DictReader(stream))
+            self.assertEqual(summary['Correct before shuffle'], '2')
+            self.assertEqual(summary['Accuracy before shuffle'], '100%')
+            self.assertEqual(summary['Correct after shuffle'], '0')
+            self.assertEqual(summary['Accuracy after shuffle'], '0%')
+            write_analysis(directory, fixture_rows()[:1])
+            with (directory/'summary.csv').open(newline='') as stream:
+                partial = next(csv.DictReader(stream))
+            self.assertEqual(partial['Correct after shuffle'], '0')
+            self.assertEqual(partial['Accuracy after shuffle'], '')
+
     def test_prior_ranking_uses_hand_calculated_scores_and_dense_ties(self):
         rows = fixture_rows()
         original = copy.deepcopy(rows)

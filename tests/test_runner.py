@@ -35,6 +35,43 @@ def read_csv(path):
 
 
 class RunnerTests(unittest.TestCase):
+    def test_shuffle_config_saves_replayable_assignments_and_phase_accuracy(self):
+        raw = {'seeds': [11, 22], 'rounds': [4], 'shuffle_after_round': 2,
+               'managers': [{'kind': 'majority'}],
+               'compositions': [{'name': 'mixed', 'employees': ['gt', 'agt', 'bernoulli:0.7']}]}
+        original = copy.deepcopy(raw)
+        config = validate_config(raw)
+        self.assertEqual(raw, original)
+        self.assertEqual(set(config['compositions'][0]['shuffle_sources']), {'11', '22'})
+        self.assertEqual(validate_config(json.loads(json.dumps(config))), config)
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / 'shuffle'
+            with redirect_stdout(io.StringIO()):
+                run_grid(config, output)
+            self.assertEqual(json.loads((output/'config.json').read_text()), config)
+            rounds = read_csv(output/'rounds.csv')
+            for summary in read_csv(output/'summary.csv'):
+                episode = [r for r in rounds if r['seed'] == summary['Seed']]
+                for label, phase in (('before', episode[:2]), ('after', episode[2:])):
+                    correct = sum(int(r['correct']) for r in phase)
+                    self.assertEqual(summary[f'Correct {label} shuffle'], str(correct))
+                    self.assertEqual(summary[f'Accuracy {label} shuffle'], f'{50 * correct}%')
+
+    def test_invalid_shuffle_configs_fail_before_api_calls(self):
+        base = {'seeds': [11], 'rounds': [4], 'managers': [{'kind': 'openai', 'model': 'fixture'}],
+                'compositions': [{'name': 'mixed', 'employees': ['gt', 'agt']}]}
+        for after in (0, True, 4, 5, '2', 2.5):
+            with self.subTest(after=after), self.assertRaises(ValueError):
+                validate_config(base | {'shuffle_after_round': after})
+        for changes in ({'shuffle_sources': {}}, {'shuffle_sources': {'11': {'E1': 'E1', 'E2': 'E2'}}},
+                        {'swap_gt_for_agt': True}):
+            raw = base | {'shuffle_after_round': 2,
+                          'compositions': [base['compositions'][0] | changes]}
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                validate_config(raw)
+        with self.assertRaises(ValueError):
+            validate_config(base | {'compositions': [base['compositions'][0] | {'shuffle_sources': {}}]})
+
     def test_normalized_config_is_replayable_and_preserves_input(self):
         for explicit_truth in (False, True):
             with self.subTest(explicit_truth=explicit_truth):

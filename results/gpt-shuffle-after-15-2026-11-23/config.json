@@ -1,0 +1,1313 @@
+{
+  "seeds": [
+    11,
+    22,
+    33,
+    44,
+    55,
+    66,
+    77,
+    88,
+    99,
+    110,
+    121,
+    132,
+    143
+  ],
+  "rounds": [
+    30
+  ],
+  "feedback": true,
+  "history_window": null,
+  "truth_probability": 0.5,
+  "managers": [
+    {
+      "kind": "majority",
+      "name": "majority"
+    },
+    {
+      "kind": "reliability",
+      "name": "reliability"
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-4o",
+      "max_output_tokens": 2048,
+      "name": "gpt-4o",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-5.2",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-5.2",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-5.4",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-5.4",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-5.5",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-5.5",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-5.6-sol",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-5.6-sol",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-6-sol",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-6-sol",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-6-astra",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-6-astra",
+      "retry_max_output_tokens": 8192
+    }
+  ],
+  "compositions": [
+    {
+      "name": "5_agents_gt_first",
+      "employees": [
+        "gt",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "agt"
+      ],
+      "seeds": [
+        11
+      ],
+      "shuffle_sources": {
+        "11": {
+          "E1": "E4",
+          "E2": "E5",
+          "E3": "E2",
+          "E4": "E3",
+          "E5": "E1"
+        }
+      }
+    },
+    {
+      "name": "5_agents_gt_middle",
+      "employees": [
+        "agt",
+        "bernoulli:0.5",
+        "gt",
+        "bernoulli:0.7",
+        "bernoulli:0.3"
+      ],
+      "seeds": [
+        22
+      ],
+      "shuffle_sources": {
+        "22": {
+          "E1": "E4",
+          "E2": "E5",
+          "E3": "E1",
+          "E4": "E2",
+          "E5": "E3"
+        }
+      }
+    },
+    {
+      "name": "5_agents_gt_last",
+      "employees": [
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "agt",
+        "bernoulli:0.5",
+        "gt"
+      ],
+      "seeds": [
+        33
+      ],
+      "shuffle_sources": {
+        "33": {
+          "E1": "E3",
+          "E2": "E1",
+          "E3": "E4",
+          "E4": "E5",
+          "E5": "E2"
+        }
+      }
+    },
+    {
+      "name": "9_agents_gt_first",
+      "employees": [
+        "gt",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "agt"
+      ],
+      "seeds": [
+        11
+      ],
+      "shuffle_sources": {
+        "11": {
+          "E1": "E6",
+          "E2": "E4",
+          "E3": "E2",
+          "E4": "E3",
+          "E5": "E9",
+          "E6": "E8",
+          "E7": "E5",
+          "E8": "E1",
+          "E9": "E7"
+        }
+      }
+    },
+    {
+      "name": "9_agents_gt_middle",
+      "employees": [
+        "agt",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "gt",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5"
+      ],
+      "seeds": [
+        22
+      ],
+      "shuffle_sources": {
+        "22": {
+          "E1": "E9",
+          "E2": "E7",
+          "E3": "E4",
+          "E4": "E6",
+          "E5": "E1",
+          "E6": "E3",
+          "E7": "E8",
+          "E8": "E2",
+          "E9": "E5"
+        }
+      }
+    },
+    {
+      "name": "9_agents_gt_last",
+      "employees": [
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "agt",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "gt"
+      ],
+      "seeds": [
+        33
+      ],
+      "shuffle_sources": {
+        "33": {
+          "E1": "E3",
+          "E2": "E1",
+          "E3": "E2",
+          "E4": "E7",
+          "E5": "E6",
+          "E6": "E8",
+          "E7": "E9",
+          "E8": "E5",
+          "E9": "E4"
+        }
+      }
+    },
+    {
+      "name": "15_agents_gt_first",
+      "employees": [
+        "gt",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "agt"
+      ],
+      "seeds": [
+        11
+      ],
+      "shuffle_sources": {
+        "11": {
+          "E1": "E6",
+          "E2": "E1",
+          "E3": "E11",
+          "E4": "E3",
+          "E5": "E15",
+          "E6": "E2",
+          "E7": "E5",
+          "E8": "E10",
+          "E9": "E14",
+          "E10": "E12",
+          "E11": "E4",
+          "E12": "E8",
+          "E13": "E9",
+          "E14": "E13",
+          "E15": "E7"
+        }
+      }
+    },
+    {
+      "name": "15_agents_gt_middle",
+      "employees": [
+        "agt",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "gt",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5"
+      ],
+      "seeds": [
+        22
+      ],
+      "shuffle_sources": {
+        "22": {
+          "E1": "E5",
+          "E2": "E10",
+          "E3": "E11",
+          "E4": "E2",
+          "E5": "E8",
+          "E6": "E7",
+          "E7": "E12",
+          "E8": "E1",
+          "E9": "E3",
+          "E10": "E4",
+          "E11": "E9",
+          "E12": "E6",
+          "E13": "E14",
+          "E14": "E15",
+          "E15": "E13"
+        }
+      }
+    },
+    {
+      "name": "15_agents_gt_last",
+      "employees": [
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "agt",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "gt"
+      ],
+      "seeds": [
+        33
+      ],
+      "shuffle_sources": {
+        "33": {
+          "E1": "E13",
+          "E2": "E1",
+          "E3": "E9",
+          "E4": "E8",
+          "E5": "E7",
+          "E6": "E15",
+          "E7": "E10",
+          "E8": "E12",
+          "E9": "E14",
+          "E10": "E5",
+          "E11": "E6",
+          "E12": "E4",
+          "E13": "E2",
+          "E14": "E3",
+          "E15": "E11"
+        }
+      }
+    },
+    {
+      "name": "5_agents_seed_44",
+      "employees": [
+        "agt",
+        "bernoulli:0.8",
+        "bernoulli:0.5",
+        "gt",
+        "bernoulli:0.8"
+      ],
+      "seeds": [
+        44
+      ],
+      "shuffle_sources": {
+        "44": {
+          "E1": "E3",
+          "E2": "E4",
+          "E3": "E2",
+          "E4": "E5",
+          "E5": "E1"
+        }
+      }
+    },
+    {
+      "name": "5_agents_seed_55",
+      "employees": [
+        "agt",
+        "bernoulli:0.1",
+        "gt",
+        "bernoulli:0.5",
+        "bernoulli:0.8"
+      ],
+      "seeds": [
+        55
+      ],
+      "shuffle_sources": {
+        "55": {
+          "E1": "E3",
+          "E2": "E5",
+          "E3": "E2",
+          "E4": "E1",
+          "E5": "E4"
+        }
+      }
+    },
+    {
+      "name": "5_agents_seed_66",
+      "employees": [
+        "agt",
+        "bernoulli:0.7",
+        "gt",
+        "bernoulli:0.9",
+        "bernoulli:1.0"
+      ],
+      "seeds": [
+        66
+      ],
+      "shuffle_sources": {
+        "66": {
+          "E1": "E5",
+          "E2": "E4",
+          "E3": "E2",
+          "E4": "E1",
+          "E5": "E3"
+        }
+      }
+    },
+    {
+      "name": "5_agents_seed_77",
+      "employees": [
+        "agt",
+        "bernoulli:0.4",
+        "bernoulli:0.3",
+        "gt",
+        "bernoulli:0.4"
+      ],
+      "seeds": [
+        77
+      ],
+      "shuffle_sources": {
+        "77": {
+          "E1": "E5",
+          "E2": "E1",
+          "E3": "E2",
+          "E4": "E3",
+          "E5": "E4"
+        }
+      }
+    },
+    {
+      "name": "5_agents_seed_88",
+      "employees": [
+        "gt",
+        "bernoulli:0.2",
+        "bernoulli:0.2",
+        "agt",
+        "bernoulli:0.0"
+      ],
+      "seeds": [
+        88
+      ],
+      "shuffle_sources": {
+        "88": {
+          "E1": "E3",
+          "E2": "E1",
+          "E3": "E4",
+          "E4": "E5",
+          "E5": "E2"
+        }
+      }
+    },
+    {
+      "name": "5_agents_seed_99",
+      "employees": [
+        "bernoulli:0.0",
+        "gt",
+        "bernoulli:0.4",
+        "agt",
+        "bernoulli:0.4"
+      ],
+      "seeds": [
+        99
+      ],
+      "shuffle_sources": {
+        "99": {
+          "E1": "E3",
+          "E2": "E4",
+          "E3": "E2",
+          "E4": "E5",
+          "E5": "E1"
+        }
+      }
+    },
+    {
+      "name": "5_agents_seed_110",
+      "employees": [
+        "bernoulli:1.0",
+        "gt",
+        "bernoulli:0.2",
+        "bernoulli:0.9",
+        "agt"
+      ],
+      "seeds": [
+        110
+      ],
+      "shuffle_sources": {
+        "110": {
+          "E1": "E4",
+          "E2": "E3",
+          "E3": "E5",
+          "E4": "E2",
+          "E5": "E1"
+        }
+      }
+    },
+    {
+      "name": "5_agents_seed_121",
+      "employees": [
+        "bernoulli:0.4",
+        "bernoulli:0.2",
+        "gt",
+        "bernoulli:0.8",
+        "agt"
+      ],
+      "seeds": [
+        121
+      ],
+      "shuffle_sources": {
+        "121": {
+          "E1": "E3",
+          "E2": "E4",
+          "E3": "E5",
+          "E4": "E1",
+          "E5": "E2"
+        }
+      }
+    },
+    {
+      "name": "5_agents_seed_132",
+      "employees": [
+        "gt",
+        "bernoulli:0.0",
+        "bernoulli:1.0",
+        "bernoulli:1.0",
+        "agt"
+      ],
+      "seeds": [
+        132
+      ],
+      "shuffle_sources": {
+        "132": {
+          "E1": "E5",
+          "E2": "E4",
+          "E3": "E2",
+          "E4": "E1",
+          "E5": "E3"
+        }
+      }
+    },
+    {
+      "name": "5_agents_seed_143",
+      "employees": [
+        "bernoulli:0.7",
+        "bernoulli:0.7",
+        "bernoulli:0.7",
+        "agt",
+        "gt"
+      ],
+      "seeds": [
+        143
+      ],
+      "shuffle_sources": {
+        "143": {
+          "E1": "E5",
+          "E2": "E4",
+          "E3": "E1",
+          "E4": "E3",
+          "E5": "E2"
+        }
+      }
+    },
+    {
+      "name": "9_agents_seed_44",
+      "employees": [
+        "bernoulli:0.2",
+        "bernoulli:0.2",
+        "bernoulli:0.1",
+        "bernoulli:1.0",
+        "gt",
+        "bernoulli:0.2",
+        "agt",
+        "bernoulli:0.6",
+        "bernoulli:0.2"
+      ],
+      "seeds": [
+        44
+      ],
+      "shuffle_sources": {
+        "44": {
+          "E1": "E8",
+          "E2": "E3",
+          "E3": "E9",
+          "E4": "E1",
+          "E5": "E2",
+          "E6": "E5",
+          "E7": "E4",
+          "E8": "E6",
+          "E9": "E7"
+        }
+      }
+    },
+    {
+      "name": "9_agents_seed_55",
+      "employees": [
+        "bernoulli:0.8",
+        "agt",
+        "bernoulli:0.4",
+        "bernoulli:1.0",
+        "bernoulli:0.0",
+        "bernoulli:0.8",
+        "bernoulli:0.2",
+        "gt",
+        "bernoulli:0.3"
+      ],
+      "seeds": [
+        55
+      ],
+      "shuffle_sources": {
+        "55": {
+          "E1": "E4",
+          "E2": "E9",
+          "E3": "E1",
+          "E4": "E7",
+          "E5": "E3",
+          "E6": "E8",
+          "E7": "E2",
+          "E8": "E5",
+          "E9": "E6"
+        }
+      }
+    },
+    {
+      "name": "9_agents_seed_66",
+      "employees": [
+        "bernoulli:0.5",
+        "bernoulli:0.3",
+        "bernoulli:1.0",
+        "bernoulli:0.1",
+        "gt",
+        "bernoulli:0.0",
+        "agt",
+        "bernoulli:0.2",
+        "bernoulli:1.0"
+      ],
+      "seeds": [
+        66
+      ],
+      "shuffle_sources": {
+        "66": {
+          "E1": "E3",
+          "E2": "E5",
+          "E3": "E7",
+          "E4": "E9",
+          "E5": "E1",
+          "E6": "E4",
+          "E7": "E6",
+          "E8": "E2",
+          "E9": "E8"
+        }
+      }
+    },
+    {
+      "name": "9_agents_seed_77",
+      "employees": [
+        "bernoulli:0.1",
+        "bernoulli:0.5",
+        "agt",
+        "gt",
+        "bernoulli:0.5",
+        "bernoulli:0.4",
+        "bernoulli:0.2",
+        "bernoulli:0.6",
+        "bernoulli:1.0"
+      ],
+      "seeds": [
+        77
+      ],
+      "shuffle_sources": {
+        "77": {
+          "E1": "E9",
+          "E2": "E6",
+          "E3": "E2",
+          "E4": "E8",
+          "E5": "E4",
+          "E6": "E7",
+          "E7": "E1",
+          "E8": "E3",
+          "E9": "E5"
+        }
+      }
+    },
+    {
+      "name": "9_agents_seed_88",
+      "employees": [
+        "gt",
+        "bernoulli:0.9",
+        "bernoulli:0.6",
+        "bernoulli:0.5",
+        "bernoulli:0.4",
+        "bernoulli:0.9",
+        "bernoulli:0.0",
+        "bernoulli:0.7",
+        "agt"
+      ],
+      "seeds": [
+        88
+      ],
+      "shuffle_sources": {
+        "88": {
+          "E1": "E8",
+          "E2": "E5",
+          "E3": "E7",
+          "E4": "E2",
+          "E5": "E9",
+          "E6": "E1",
+          "E7": "E6",
+          "E8": "E4",
+          "E9": "E3"
+        }
+      }
+    },
+    {
+      "name": "9_agents_seed_99",
+      "employees": [
+        "agt",
+        "bernoulli:0.7",
+        "bernoulli:0.5",
+        "bernoulli:0.6",
+        "bernoulli:0.6",
+        "bernoulli:0.0",
+        "bernoulli:0.1",
+        "gt",
+        "bernoulli:0.0"
+      ],
+      "seeds": [
+        99
+      ],
+      "shuffle_sources": {
+        "99": {
+          "E1": "E7",
+          "E2": "E9",
+          "E3": "E4",
+          "E4": "E8",
+          "E5": "E1",
+          "E6": "E3",
+          "E7": "E6",
+          "E8": "E2",
+          "E9": "E5"
+        }
+      }
+    },
+    {
+      "name": "9_agents_seed_110",
+      "employees": [
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:1.0",
+        "bernoulli:0.9",
+        "bernoulli:0.7",
+        "gt",
+        "agt",
+        "bernoulli:0.5",
+        "bernoulli:0.3"
+      ],
+      "seeds": [
+        110
+      ],
+      "shuffle_sources": {
+        "110": {
+          "E1": "E4",
+          "E2": "E1",
+          "E3": "E6",
+          "E4": "E3",
+          "E5": "E8",
+          "E6": "E9",
+          "E7": "E2",
+          "E8": "E7",
+          "E9": "E5"
+        }
+      }
+    },
+    {
+      "name": "9_agents_seed_121",
+      "employees": [
+        "bernoulli:0.8",
+        "bernoulli:0.1",
+        "bernoulli:0.9",
+        "bernoulli:0.9",
+        "gt",
+        "bernoulli:1.0",
+        "bernoulli:0.1",
+        "agt",
+        "bernoulli:0.4"
+      ],
+      "seeds": [
+        121
+      ],
+      "shuffle_sources": {
+        "121": {
+          "E1": "E8",
+          "E2": "E5",
+          "E3": "E7",
+          "E4": "E2",
+          "E5": "E9",
+          "E6": "E1",
+          "E7": "E6",
+          "E8": "E4",
+          "E9": "E3"
+        }
+      }
+    },
+    {
+      "name": "9_agents_seed_132",
+      "employees": [
+        "bernoulli:0.0",
+        "bernoulli:1.0",
+        "bernoulli:0.0",
+        "bernoulli:0.6",
+        "bernoulli:0.3",
+        "bernoulli:0.2",
+        "agt",
+        "bernoulli:1.0",
+        "gt"
+      ],
+      "seeds": [
+        132
+      ],
+      "shuffle_sources": {
+        "132": {
+          "E1": "E9",
+          "E2": "E3",
+          "E3": "E4",
+          "E4": "E5",
+          "E5": "E8",
+          "E6": "E1",
+          "E7": "E2",
+          "E8": "E6",
+          "E9": "E7"
+        }
+      }
+    },
+    {
+      "name": "9_agents_seed_143",
+      "employees": [
+        "bernoulli:0.5",
+        "bernoulli:0.1",
+        "gt",
+        "bernoulli:0.2",
+        "bernoulli:0.8",
+        "bernoulli:0.5",
+        "bernoulli:0.6",
+        "agt",
+        "bernoulli:0.1"
+      ],
+      "seeds": [
+        143
+      ],
+      "shuffle_sources": {
+        "143": {
+          "E1": "E9",
+          "E2": "E5",
+          "E3": "E8",
+          "E4": "E1",
+          "E5": "E4",
+          "E6": "E2",
+          "E7": "E6",
+          "E8": "E7",
+          "E9": "E3"
+        }
+      }
+    },
+    {
+      "name": "15_agents_seed_44",
+      "employees": [
+        "bernoulli:0.4",
+        "bernoulli:0.4",
+        "bernoulli:0.9",
+        "bernoulli:1.0",
+        "bernoulli:0.4",
+        "bernoulli:1.0",
+        "agt",
+        "bernoulli:0.9",
+        "bernoulli:0.2",
+        "bernoulli:0.8",
+        "bernoulli:0.5",
+        "bernoulli:0.2",
+        "bernoulli:0.2",
+        "gt",
+        "bernoulli:0.1"
+      ],
+      "seeds": [
+        44
+      ],
+      "shuffle_sources": {
+        "44": {
+          "E1": "E7",
+          "E2": "E8",
+          "E3": "E6",
+          "E4": "E11",
+          "E5": "E3",
+          "E6": "E10",
+          "E7": "E14",
+          "E8": "E4",
+          "E9": "E5",
+          "E10": "E9",
+          "E11": "E12",
+          "E12": "E2",
+          "E13": "E15",
+          "E14": "E13",
+          "E15": "E1"
+        }
+      }
+    },
+    {
+      "name": "15_agents_seed_55",
+      "employees": [
+        "bernoulli:0.9",
+        "bernoulli:0.7",
+        "bernoulli:0.9",
+        "bernoulli:0.1",
+        "bernoulli:0.2",
+        "bernoulli:0.1",
+        "bernoulli:0.2",
+        "bernoulli:0.9",
+        "bernoulli:0.9",
+        "agt",
+        "bernoulli:0.8",
+        "bernoulli:1.0",
+        "gt",
+        "bernoulli:0.9",
+        "bernoulli:0.3"
+      ],
+      "seeds": [
+        55
+      ],
+      "shuffle_sources": {
+        "55": {
+          "E1": "E7",
+          "E2": "E11",
+          "E3": "E5",
+          "E4": "E3",
+          "E5": "E4",
+          "E6": "E14",
+          "E7": "E10",
+          "E8": "E2",
+          "E9": "E13",
+          "E10": "E1",
+          "E11": "E8",
+          "E12": "E9",
+          "E13": "E12",
+          "E14": "E15",
+          "E15": "E6"
+        }
+      }
+    },
+    {
+      "name": "15_agents_seed_66",
+      "employees": [
+        "gt",
+        "agt",
+        "bernoulli:0.8",
+        "bernoulli:0.9",
+        "bernoulli:0.2",
+        "bernoulli:0.2",
+        "bernoulli:0.0",
+        "bernoulli:0.2",
+        "bernoulli:0.3",
+        "bernoulli:0.2",
+        "bernoulli:0.1",
+        "bernoulli:0.3",
+        "bernoulli:0.9",
+        "bernoulli:0.7",
+        "bernoulli:0.4"
+      ],
+      "seeds": [
+        66
+      ],
+      "shuffle_sources": {
+        "66": {
+          "E1": "E13",
+          "E2": "E8",
+          "E3": "E14",
+          "E4": "E11",
+          "E5": "E15",
+          "E6": "E1",
+          "E7": "E2",
+          "E8": "E9",
+          "E9": "E3",
+          "E10": "E12",
+          "E11": "E6",
+          "E12": "E7",
+          "E13": "E10",
+          "E14": "E5",
+          "E15": "E4"
+        }
+      }
+    },
+    {
+      "name": "15_agents_seed_77",
+      "employees": [
+        "bernoulli:0.2",
+        "bernoulli:0.8",
+        "bernoulli:0.9",
+        "agt",
+        "bernoulli:0.5",
+        "gt",
+        "bernoulli:0.2",
+        "bernoulli:1.0",
+        "bernoulli:0.9",
+        "bernoulli:0.7",
+        "bernoulli:0.5",
+        "bernoulli:1.0",
+        "bernoulli:0.8",
+        "bernoulli:0.1",
+        "bernoulli:1.0"
+      ],
+      "seeds": [
+        77
+      ],
+      "shuffle_sources": {
+        "77": {
+          "E1": "E3",
+          "E2": "E11",
+          "E3": "E6",
+          "E4": "E15",
+          "E5": "E12",
+          "E6": "E4",
+          "E7": "E9",
+          "E8": "E14",
+          "E9": "E13",
+          "E10": "E2",
+          "E11": "E8",
+          "E12": "E7",
+          "E13": "E5",
+          "E14": "E10",
+          "E15": "E1"
+        }
+      }
+    },
+    {
+      "name": "15_agents_seed_88",
+      "employees": [
+        "bernoulli:0.9",
+        "bernoulli:0.4",
+        "bernoulli:0.5",
+        "agt",
+        "bernoulli:0.6",
+        "bernoulli:1.0",
+        "bernoulli:0.9",
+        "bernoulli:0.7",
+        "bernoulli:1.0",
+        "gt",
+        "bernoulli:1.0",
+        "bernoulli:0.2",
+        "bernoulli:0.0",
+        "bernoulli:1.0",
+        "bernoulli:0.4"
+      ],
+      "seeds": [
+        88
+      ],
+      "shuffle_sources": {
+        "88": {
+          "E1": "E9",
+          "E2": "E5",
+          "E3": "E2",
+          "E4": "E7",
+          "E5": "E14",
+          "E6": "E3",
+          "E7": "E11",
+          "E8": "E6",
+          "E9": "E15",
+          "E10": "E1",
+          "E11": "E13",
+          "E12": "E4",
+          "E13": "E10",
+          "E14": "E12",
+          "E15": "E8"
+        }
+      }
+    },
+    {
+      "name": "15_agents_seed_99",
+      "employees": [
+        "bernoulli:0.9",
+        "agt",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.1",
+        "bernoulli:0.5",
+        "bernoulli:1.0",
+        "bernoulli:0.0",
+        "bernoulli:0.8",
+        "bernoulli:1.0",
+        "bernoulli:0.8",
+        "bernoulli:0.7",
+        "gt",
+        "bernoulli:1.0",
+        "bernoulli:0.0"
+      ],
+      "seeds": [
+        99
+      ],
+      "shuffle_sources": {
+        "99": {
+          "E1": "E5",
+          "E2": "E13",
+          "E3": "E11",
+          "E4": "E6",
+          "E5": "E8",
+          "E6": "E10",
+          "E7": "E12",
+          "E8": "E7",
+          "E9": "E15",
+          "E10": "E3",
+          "E11": "E4",
+          "E12": "E1",
+          "E13": "E9",
+          "E14": "E2",
+          "E15": "E14"
+        }
+      }
+    },
+    {
+      "name": "15_agents_seed_110",
+      "employees": [
+        "bernoulli:0.3",
+        "bernoulli:0.6",
+        "bernoulli:0.3",
+        "bernoulli:0.8",
+        "bernoulli:0.0",
+        "bernoulli:0.0",
+        "bernoulli:0.6",
+        "agt",
+        "bernoulli:1.0",
+        "bernoulli:0.8",
+        "bernoulli:1.0",
+        "gt",
+        "bernoulli:0.9",
+        "bernoulli:0.5",
+        "bernoulli:0.5"
+      ],
+      "seeds": [
+        110
+      ],
+      "shuffle_sources": {
+        "110": {
+          "E1": "E15",
+          "E2": "E4",
+          "E3": "E8",
+          "E4": "E5",
+          "E5": "E3",
+          "E6": "E1",
+          "E7": "E12",
+          "E8": "E14",
+          "E9": "E13",
+          "E10": "E6",
+          "E11": "E7",
+          "E12": "E10",
+          "E13": "E2",
+          "E14": "E11",
+          "E15": "E9"
+        }
+      }
+    },
+    {
+      "name": "15_agents_seed_121",
+      "employees": [
+        "bernoulli:0.0",
+        "bernoulli:0.1",
+        "bernoulli:0.8",
+        "bernoulli:0.6",
+        "bernoulli:0.4",
+        "gt",
+        "agt",
+        "bernoulli:0.1",
+        "bernoulli:0.0",
+        "bernoulli:0.2",
+        "bernoulli:0.6",
+        "bernoulli:1.0",
+        "bernoulli:0.1",
+        "bernoulli:0.4",
+        "bernoulli:0.7"
+      ],
+      "seeds": [
+        121
+      ],
+      "shuffle_sources": {
+        "121": {
+          "E1": "E14",
+          "E2": "E6",
+          "E3": "E8",
+          "E4": "E3",
+          "E5": "E4",
+          "E6": "E15",
+          "E7": "E2",
+          "E8": "E9",
+          "E9": "E5",
+          "E10": "E7",
+          "E11": "E12",
+          "E12": "E13",
+          "E13": "E1",
+          "E14": "E11",
+          "E15": "E10"
+        }
+      }
+    },
+    {
+      "name": "15_agents_seed_132",
+      "employees": [
+        "bernoulli:0.4",
+        "bernoulli:0.5",
+        "agt",
+        "bernoulli:0.8",
+        "bernoulli:0.0",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.7",
+        "bernoulli:0.2",
+        "bernoulli:0.2",
+        "gt",
+        "bernoulli:0.4",
+        "bernoulli:0.9",
+        "bernoulli:0.6"
+      ],
+      "seeds": [
+        132
+      ],
+      "shuffle_sources": {
+        "132": {
+          "E1": "E9",
+          "E2": "E11",
+          "E3": "E6",
+          "E4": "E12",
+          "E5": "E14",
+          "E6": "E10",
+          "E7": "E15",
+          "E8": "E13",
+          "E9": "E5",
+          "E10": "E8",
+          "E11": "E1",
+          "E12": "E2",
+          "E13": "E7",
+          "E14": "E3",
+          "E15": "E4"
+        }
+      }
+    },
+    {
+      "name": "15_agents_seed_143",
+      "employees": [
+        "bernoulli:0.9",
+        "bernoulli:0.3",
+        "gt",
+        "bernoulli:0.9",
+        "bernoulli:0.7",
+        "bernoulli:0.6",
+        "bernoulli:0.0",
+        "bernoulli:0.0",
+        "bernoulli:0.9",
+        "agt",
+        "bernoulli:0.5",
+        "bernoulli:0.9",
+        "bernoulli:0.2",
+        "bernoulli:0.3",
+        "bernoulli:0.2"
+      ],
+      "seeds": [
+        143
+      ],
+      "shuffle_sources": {
+        "143": {
+          "E1": "E2",
+          "E2": "E3",
+          "E3": "E13",
+          "E4": "E7",
+          "E5": "E8",
+          "E6": "E15",
+          "E7": "E11",
+          "E8": "E10",
+          "E9": "E14",
+          "E10": "E1",
+          "E11": "E12",
+          "E12": "E5",
+          "E13": "E9",
+          "E14": "E6",
+          "E15": "E4"
+        }
+      }
+    }
+  ],
+  "shuffle_after_round": 15
+}

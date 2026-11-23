@@ -14,7 +14,8 @@ from pathlib import Path
 
 from . import __version__
 from .analysis import RAW_ROUND_FIELDS, write_analysis
-from .experiment import generate_data, parse_employee, probability, replace_gt, run_episode
+from .experiment import (generate_data, parse_employee, probability, replace_gt, run_episode,
+                         shuffle_strategy_sources, validate_shuffle_sources)
 from .managers import make_manager
 
 
@@ -60,11 +61,14 @@ def _cli_manager(value: str) -> dict:
 
 def validate_config(raw: dict) -> dict:
     _keys(raw, {"seeds", "rounds", "managers", "compositions", "feedback",
-                "history_window", "truth_probability", "ground_truth"}, "config")
+                "history_window", "truth_probability", "ground_truth", "shuffle_after_round"}, "config")
     config = {"seeds": [0], "rounds": [20], "feedback": True,
               "history_window": None, "truth_probability": 0.5, **raw}
     _integer_list(config["seeds"], "seeds")
     _integer_list(config["rounds"], "rounds", positive=True)
+    shuffle_after = config.get("shuffle_after_round")
+    if shuffle_after is not None and (type(shuffle_after) is not int or not 1 <= shuffle_after < min(config["rounds"])):
+        raise ValueError("shuffle_after_round must be an integer before the end of every game")
     probability(config["truth_probability"], "truth_probability")
     if type(config["feedback"]) is not bool:
         raise ValueError("feedback must be true or false")
@@ -121,8 +125,9 @@ def validate_config(raw: dict) -> dict:
         raise ValueError("Manager names must be unique")
     config["managers"] = managers
     names = set()
+    compositions = []
     for composition in config["compositions"]:
-        _keys(composition, {"name", "employees", "swap_gt_for_agt", "seeds"}, "composition")
+        _keys(composition, {"name", "employees", "swap_gt_for_agt", "seeds", "shuffle_sources"}, "composition")
         name = _name(composition.get("name"), "composition name")
         if name in names:
             raise ValueError("Composition names must be unique")
@@ -140,7 +145,32 @@ def validate_config(raw: dict) -> dict:
             raise ValueError("swap_gt_for_agt must be true or false")
         if swap:
             replace_gt(employees)
+        if shuffle_after is not None:
+            if swap:
+                raise ValueError("shuffle_after_round cannot be combined with swap_gt_for_agt")
+            seeds = composition.get("seeds", config["seeds"])
+            sources = composition.get("shuffle_sources")
+            if sources is None:
+                sources = {str(seed): shuffle_strategy_sources(employees, seed) for seed in seeds}
+            if not isinstance(sources, dict) or set(sources) != {str(seed) for seed in seeds}:
+                raise ValueError("shuffle_sources must contain exactly the composition's seeds as string keys")
+            for mapping in sources.values():
+                validate_shuffle_sources(employees, mapping)
+            composition = {**composition, "shuffle_sources": sources}
+        elif "shuffle_sources" in composition:
+            raise ValueError("shuffle_sources requires shuffle_after_round")
+        compositions.append(composition)
+    config["compositions"] = compositions
     return config
+
+
+def generate_job_data(config: dict, context: dict, employees):
+    """Generate a planned game's data using its recorded strategy reassignment."""
+    composition = next(c for c in config["compositions"] if c["name"] == context["composition"])
+    sources = composition.get("shuffle_sources", {}).get(str(context["seed"]))
+    return generate_data(employees, context["rounds"], context["seed"],
+                         config.get("truth_probability", 0.5), config.get("ground_truth"),
+                         config.get("shuffle_after_round"), sources)
 
 
 def plan(config: dict):
@@ -270,8 +300,7 @@ def _run_grid(config: dict, output: Path) -> tuple[list[dict], list[dict]]:
                 completed_rounds += 1
 
             try:
-                truth, votes = generate_data(employees, context["rounds"], context["seed"],
-                                             config.get("truth_probability", 0.5), config.get("ground_truth"))
+                truth, votes = generate_job_data(config, context, employees)
                 manager = make_manager(spec)
                 try:
                     records = run_episode(manager, truth, votes, config["feedback"],
