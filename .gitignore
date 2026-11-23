@@ -3,7 +3,6 @@ __pycache__/
 .venv/
 .env
 .env.*
-!.env.example
 results/
 .DS_Store
 build/
