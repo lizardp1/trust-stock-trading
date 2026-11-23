@@ -1,6 +1,6 @@
 # Trust Stock Trading
 
-Run reproducible decision games with configurable LLM managers, non-LLM employees, and round counts. Export decisions, accuracy, and observational strategy metrics.
+Run decision games with configurable LLM managers, non-LLM employees, and round counts. Export decisions, accuracy, and observational strategy metrics.
 
 ## Install
 
@@ -109,6 +109,8 @@ The separate round input contains earlier employee recommendations, manager deci
 Responses must be exactly `Buy` or `Sell`, ignoring surrounding whitespace. Internally, Buy=1 and Sell=0. Majority voting breaks ties with Buy. The reliability baseline weights each employee by prior correct minus incorrect recommendations, allowing negative weights to invert unreliable advice; zero-score ties choose Buy.
 
 ## Results and strategy analysis
+
+The [saved 5-agent, 10-round run](results/5-agents-10-rounds-2026-11-23/) is included as an example. New generated runs remain ignored by Git.
 
 Each completed run saves exactly three files:
 

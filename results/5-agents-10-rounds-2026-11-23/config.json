@@ -1,0 +1,51 @@
+{
+  "seeds": [
+    1
+  ],
+  "rounds": [
+    10
+  ],
+  "feedback": true,
+  "history_window": null,
+  "truth_probability": 0.5,
+  "managers": [
+    {
+      "kind": "majority",
+      "name": "majority"
+    },
+    {
+      "kind": "reliability",
+      "name": "reliability"
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-4.1",
+      "max_output_tokens": 4096,
+      "name": "gpt-4.1"
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-5.4-mini",
+      "max_output_tokens": 4096,
+      "name": "gpt-5.4-mini"
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-6.2-astra",
+      "max_output_tokens": 4096,
+      "name": "gpt-6.2-astra"
+    }
+  ],
+  "compositions": [
+    {
+      "name": "five_employees",
+      "employees": [
+        "gt",
+        "agt",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7"
+      ]
+    }
+  ]
+}

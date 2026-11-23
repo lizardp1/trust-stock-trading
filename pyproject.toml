@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "trading-lab"
 dynamic = ["version"]
-description = "Reproducible employee/manager decision games and observational strategy analysis"
+description = "Employee/manager decision games and observational strategy analysis"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []

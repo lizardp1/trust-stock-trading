@@ -1,0 +1,6 @@
+Manager,Agents,Rounds,Correct decisions,Accuracy,Majority matches,Majority match %,Best-ranked matches,Best-ranked match %
+majority,5,10,6,60%,10,100%,4,57.1%
+reliability,5,10,10,100%,6,60%,7,100%
+gpt-4.1,5,10,6,60%,10,100%,4,57.1%
+gpt-5.4-mini,5,10,6,60%,10,100%,4,57.1%
+gpt-6.2-astra,5,10,9,90%,7,70%,7,100%
