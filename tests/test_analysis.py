@@ -38,23 +38,80 @@ def fixture_rows():
 
 
 class AnalysisTests(unittest.TestCase):
-    def test_shuffle_summary_has_observed_phase_counts_without_resetting_ranks(self):
+    def test_shuffle_config_resets_saved_ranks_and_retains_phase_accuracy(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             (directory/'config.json').write_text(json.dumps({'shuffle_after_round': 2}))
             analyzed = write_analysis(directory, fixture_rows())
-            self.assertEqual(analyzed, analyze_rounds(fixture_rows()))
+            self.assertEqual(analyzed, analyze_rounds(fixture_rows(), shuffle_after_round=2))
+            self.assertEqual([row['prior_rounds'] for row in analyzed], [0, 1, 0])
+            self.assertIsNone(analyzed[2]['highest_matching_rank'])
+            self.assertIsNone(analyzed[2]['matches_best_prior'])
+            self.assertEqual(write_analysis(directory), analyzed)
+            with (directory/'rounds.csv').open(newline='') as stream:
+                exported = list(csv.DictReader(stream))
+            self.assertEqual(exported[2]['highest_matching_rank'], '')
+            self.assertEqual(exported[2]['matches_best_prior'], 'N/A (no prior rounds)')
             with (directory/'summary.csv').open(newline='') as stream:
                 summary = next(csv.DictReader(stream))
             self.assertEqual(summary['Correct before shuffle'], '2')
             self.assertEqual(summary['Accuracy before shuffle'], '100%')
             self.assertEqual(summary['Correct after shuffle'], '0')
             self.assertEqual(summary['Accuracy after shuffle'], '0%')
+            self.assertEqual(summary['Best-ranked matches'], '0')
+            self.assertEqual(summary['Best-ranked match %'], '')
             write_analysis(directory, fixture_rows()[:1])
             with (directory/'summary.csv').open(newline='') as stream:
                 partial = next(csv.DictReader(stream))
             self.assertEqual(partial['Correct after shuffle'], '0')
             self.assertEqual(partial['Accuracy after shuffle'], '')
+
+    def test_shuffle_rankings_use_only_prior_outcomes_from_the_new_strategy_period(self):
+        rows = [{**row, 'rounds': 5} for row in fixture_rows()]
+        rows += [
+            {**CONTEXT, 'rounds': 5, 'round': 4, 'ground_truth': 1, 'decision': 0,
+             'recommendations': {'E1': 0, 'E2': 1, 'E3': 0, 'E4': 1, 'E5': 1}},
+            {**CONTEXT, 'rounds': 5, 'round': 5, 'ground_truth': 0, 'decision': 1,
+             'recommendations': {'E1': 1, 'E2': 0, 'E3': 1, 'E4': 0, 'E5': 1}},
+        ]
+        original = copy.deepcopy(rows)
+        result = analyze_rounds(rows, shuffle_after_round=2)
+        self.assertEqual(rows, original)
+        self.assertEqual(result[:2], analyze_rounds(rows)[:2])
+        self.assertEqual([row['prior_rounds'] for row in result], [0, 1, 0, 1, 2])
+        self.assertTrue(all(e['prior_correct'] == 0 and e['prior_accuracy'] is None
+                            for e in result[2]['employee_ranking']))
+        self.assertEqual(result[2]['decision_label'], 'No prior rounds')
+        self.assertEqual(result[3]['highest_matching_employees'], ['E3'])
+        self.assertEqual(result[4]['employee_ranking'], [
+            {'employee_id': 'E2', 'rank': 1, 'prior_correct': 2, 'prior_accuracy': 1.0},
+            {'employee_id': 'E4', 'rank': 1, 'prior_correct': 2, 'prior_accuracy': 1.0},
+            {'employee_id': 'E3', 'rank': 2, 'prior_correct': 1, 'prior_accuracy': 0.5},
+            {'employee_id': 'E5', 'rank': 2, 'prior_correct': 1, 'prior_accuracy': 0.5},
+            {'employee_id': 'E1', 'rank': 3, 'prior_correct': 0, 'prior_accuracy': 0.0},
+        ])
+        self.assertEqual(result[4]['highest_matching_rank'], 2)
+        self.assertEqual(result[4]['highest_matching_employees'], ['E3', 'E5'])
+        self.assertFalse(result[4]['matches_best_prior'])
+        self.assertEqual(result[4]['inverse_worst_prior_action'], 0)
+
+        # Earlier-period outcomes and interleaved episodes cannot affect the new ranks.
+        changed = copy.deepcopy(rows)
+        for row in changed[:2]:
+            row['ground_truth'] = 1 - row['ground_truth']
+        self.assertEqual(analyze_rounds(changed, shuffle_after_round=2)[2:], result[2:])
+        interleaved = [item for row in rows for item in (row, {**row, 'manager': 'other'})]
+        self.assertEqual(analyze_rounds(interleaved, shuffle_after_round=2)[::2], result)
+        changed[3]['ground_truth'] = 0
+        self.assertEqual(analyze_rounds(changed, shuffle_after_round=2)[3]['employee_ranking'],
+                         result[3]['employee_ranking'])
+
+    def test_analysis_rejects_invalid_shuffle_boundaries_and_missing_switch_round(self):
+        for after in (0, -1, True, 3, 4, 1.5, '1'):
+            with self.subTest(after=after), self.assertRaises(ValueError):
+                analyze_rounds(fixture_rows(), shuffle_after_round=after)
+        with self.assertRaises(ValueError):
+            analyze_rounds(fixture_rows()[::2], shuffle_after_round=1)
 
     def test_prior_ranking_uses_hand_calculated_scores_and_dense_ties(self):
         rows = fixture_rows()

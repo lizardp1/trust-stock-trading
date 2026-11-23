@@ -2,12 +2,13 @@
 
 Rounds 1-15 reuse the corresponding control decisions from
 ../gpt-comparison-30-rounds-2026-11-23/rounds.csv. Strategies are reassigned
-beginning with round 16, without resetting history or prior employee rankings.
+beginning with round 16. Managers retain their history; analysis rankings restart.
 
 Each point or stacked bar averages the saved seeds at one round. Rankings use
-only earlier outcomes. Strategy prioritizes a match to any rank-1 employee
-(including tied leaders), then a strict majority match, then Other. Round 1 has
-no prior rank. Agreement does not identify the manager's internal reasoning.
+only earlier outcomes from the same strategy period. Strategy prioritizes a match
+to any rank-1 employee (including tied leaders), then a strict majority match,
+then Other. Rounds 1 and 16 have no prior rank. Agreement does not identify the
+manager's internal reasoning.
 """
 import csv
 import json
@@ -28,7 +29,9 @@ from trading_lab.analysis import read_rounds, analyze_rounds
 config = json.loads((RESULTS / 'config.json').read_text())
 SEEDS = set(config['seeds'])
 SEED_COUNT = len(SEEDS)
-rows = [row for row in analyze_rounds(read_rounds(RESULTS / 'rounds.csv')) if row['manager'] in MODELS]
+SHUFFLE_AFTER = config['shuffle_after_round']
+rows = [row for row in analyze_rounds(read_rounds(RESULTS / 'rounds.csv'),
+                                     shuffle_after_round=SHUFFLE_AFTER) if row['manager'] in MODELS]
 assert len(rows) == len(MODELS) * len(COUNTS) * 30 * SEED_COUNT, 'Study is incomplete'
 groups = defaultdict(list)
 for row in rows:
@@ -42,7 +45,7 @@ for key, members in groups.items():
     ranks = [row['highest_matching_rank'] for row in members if row['highest_matching_rank'] is not None]
     majority = [row['matches_majority'] for row in members if row['matches_majority'] is not None]
     assert len(majority) == SEED_COUNT
-    assert len(ranks) == (0 if key[2] == 1 else SEED_COUNT)
+    assert len(ranks) == (0 if key[2] in (1, SHUFFLE_AFTER + 1) else SEED_COUNT)
     correct = sum(row['decision'] == row['ground_truth'] for row in members)
     series[key] = (sum(ranks) / len(ranks) if ranks else math.nan,
                    100 * sum(majority) / len(majority), 100 * correct / len(members))
@@ -70,7 +73,7 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
 rank_ceiling = max(3, math.ceil(max(values[0] for values in series.values() if math.isfinite(values[0]))))
-boundary = config['shuffle_after_round'] + .5
+boundary = SHUFFLE_AFTER + .5
 plt.rcParams.update({
     'font.family': 'DejaVu Sans', 'font.size': 11,
     'figure.facecolor': 'white', 'axes.facecolor': 'white',

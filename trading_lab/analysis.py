@@ -37,8 +37,12 @@ def _unanimous_action(employees: list[str], votes: dict[str, int]) -> int | None
     return next(iter(choices)) if len(choices) == 1 else None
 
 
-def analyze_rounds(rows: list[dict]) -> list[dict]:
-    """Rank employees before each round using all earlier outcomes in its episode.
+def analyze_rounds(rows: list[dict], shuffle_after_round: int | None = None) -> list[dict]:
+    """Rank employees using earlier outcomes since the episode's last shuffle.
+
+    Without a shuffle, ranks use all prior outcomes. After a shuffle, only
+    post-shuffle outcomes count; the first new round has no ranking history.
+    This reset affects analysis only, never the manager's visible history.
 
     Episodes may be interleaved, but each must start at round 1 and be contiguous.
     A partial episode is valid. Tied correctness counts receive the same dense
@@ -48,6 +52,8 @@ def analyze_rounds(rows: list[dict]) -> list[dict]:
     precedence, otherwise selecting the highest prior rank supporting the decision.
     Agreement describes decisions, not causation.
     """
+    if shuffle_after_round is not None and (type(shuffle_after_round) is not int or shuffle_after_round < 1):
+        raise ValueError("shuffle_after_round must be an integer before the end of every game")
     states = {}
     analyzed = []
     for row in rows:
@@ -63,6 +69,8 @@ def analyze_rounds(rows: list[dict]) -> list[dict]:
         if (type(row["rounds"]) is not int or type(number) is not int
                 or not 1 <= number <= row["rounds"]):
             raise ValueError("Round numbers must be integers between 1 and the episode length")
+        if shuffle_after_round is not None and shuffle_after_round >= row["rounds"]:
+            raise ValueError("shuffle_after_round must be an integer before the end of every game")
         votes = row["recommendations"]
         if (not isinstance(votes, dict) or not votes
                 or any(not isinstance(employee, str) or not employee.strip() for employee in votes)
@@ -84,6 +92,10 @@ def analyze_rounds(rows: list[dict]) -> list[dict]:
 
         # Snapshot the prior counts before the current outcome is scored.
         prior_rounds = state["completed"]
+        if shuffle_after_round is not None and number > shuffle_after_round:
+            prior_rounds -= shuffle_after_round
+            if not prior_rounds:
+                state["correct"] = dict.fromkeys(state["correct"], 0)
         counts = state["correct"]
         ranks = {score: index + 1 for index, score in enumerate(sorted(set(counts.values()), reverse=True))}
         ranking = [
@@ -297,13 +309,10 @@ def write_analysis(directory: Path, rows: list[dict] | None = None) -> list[dict
     if rows is None:
         source = directory / "rounds.csv"
         rows = read_rounds(source) if source.exists() else _read_legacy_rounds(directory / "rounds.jsonl")
-    analyzed = analyze_rounds(rows)
     config_path = directory / "config.json"
     config = json.loads(config_path.read_text(encoding="utf-8")) if config_path.exists() else {}
     shuffle_after = config.get("shuffle_after_round")
-    if shuffle_after is not None and (type(shuffle_after) is not int or shuffle_after < 1
-                                     or any(shuffle_after >= r['rounds'] for r in rows)):
-        raise ValueError("shuffle_after_round must be an integer before the end of every game")
+    analyzed = analyze_rounds(rows, shuffle_after_round=shuffle_after)
     summaries = _strategy_summaries(analyzed, shuffle_after)
     _atomic_csv(directory / "rounds.csv", ROUND_FIELDS, _render_rounds(analyzed))
     _atomic_csv(directory / "summary.csv", list(summaries[0]) if summaries else SUMMARY_FIELDS, summaries)
