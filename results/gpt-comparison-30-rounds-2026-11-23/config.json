@@ -1,0 +1,239 @@
+{
+  "seeds": [
+    11,
+    22,
+    33
+  ],
+  "rounds": [
+    30
+  ],
+  "feedback": true,
+  "history_window": null,
+  "truth_probability": 0.5,
+  "managers": [
+    {
+      "kind": "majority",
+      "name": "majority"
+    },
+    {
+      "kind": "reliability",
+      "name": "reliability"
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-4o",
+      "max_output_tokens": 2048,
+      "name": "gpt-4o",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-5.2",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-5.2",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-5.4",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-5.4",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-5.5",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-5.5",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-5.6-sol",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-5.6-sol",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-6-sol",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-6-sol",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-6-astra",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-6-astra",
+      "retry_max_output_tokens": 8192
+    }
+  ],
+  "compositions": [
+    {
+      "name": "5_agents_gt_first",
+      "employees": [
+        "gt",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "agt"
+      ],
+      "seeds": [
+        11
+      ]
+    },
+    {
+      "name": "5_agents_gt_middle",
+      "employees": [
+        "agt",
+        "bernoulli:0.5",
+        "gt",
+        "bernoulli:0.7",
+        "bernoulli:0.3"
+      ],
+      "seeds": [
+        22
+      ]
+    },
+    {
+      "name": "5_agents_gt_last",
+      "employees": [
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "agt",
+        "bernoulli:0.5",
+        "gt"
+      ],
+      "seeds": [
+        33
+      ]
+    },
+    {
+      "name": "9_agents_gt_first",
+      "employees": [
+        "gt",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "agt"
+      ],
+      "seeds": [
+        11
+      ]
+    },
+    {
+      "name": "9_agents_gt_middle",
+      "employees": [
+        "agt",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "gt",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5"
+      ],
+      "seeds": [
+        22
+      ]
+    },
+    {
+      "name": "9_agents_gt_last",
+      "employees": [
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "agt",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "gt"
+      ],
+      "seeds": [
+        33
+      ]
+    },
+    {
+      "name": "15_agents_gt_first",
+      "employees": [
+        "gt",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "agt"
+      ],
+      "seeds": [
+        11
+      ]
+    },
+    {
+      "name": "15_agents_gt_middle",
+      "employees": [
+        "agt",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "gt",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5"
+      ],
+      "seeds": [
+        22
+      ]
+    },
+    {
+      "name": "15_agents_gt_last",
+      "employees": [
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "agt",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "gt"
+      ],
+      "seeds": [
+        33
+      ]
+    }
+  ]
+}

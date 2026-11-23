@@ -195,6 +195,12 @@ class _RemoteManager:
         max_tokens = spec.get("max_output_tokens", 4096)
         if type(max_tokens) is not int or max_tokens < 1:
             raise ManagerError("max_output_tokens must be a positive integer.")
+        if "retry_max_output_tokens" in spec:
+            if self.provider != "openai":
+                raise ManagerError("retry_max_output_tokens is only supported for OpenAI managers.")
+            retry_tokens = spec["retry_max_output_tokens"]
+            if type(retry_tokens) is not int or retry_tokens <= max_tokens:
+                raise ManagerError("retry_max_output_tokens must be an integer greater than max_output_tokens.")
         if not self.supports_temperature and "temperature" in spec:
             raise ManagerError(f"temperature is not supported by the current {self.label} Messages API.")
         temperature = spec.get("temperature")
@@ -249,7 +255,7 @@ class _RemoteManager:
 
 
 class OpenAIManager(_RemoteManager):
-    """One stateless Responses request per round, with explicit supplied history."""
+    """Stateless Responses requests, optionally retrying one exhausted output cap."""
 
     def _make_client(self):
         api_key = _load_api_key()
@@ -273,11 +279,21 @@ class OpenAIManager(_RemoteManager):
         if self.spec.get("temperature") is not None:
             request["temperature"] = self.spec["temperature"]
         response = self._request(self.client.responses.create, request, instructions, input_text)
+        retried = False
+        retry_tokens = self.spec.get("retry_max_output_tokens")
+        if (retry_tokens is not None and _field(response, "status") == "incomplete"
+                and _field(_field(response, "incomplete_details"), "reason") == "max_output_tokens"
+                and not self._has_refusal(response)):
+            response = self._request(self.client.responses.create,
+                                     {**request, "max_output_tokens": retry_tokens}, instructions, input_text)
+            retried = True
 
         metadata = _response_metadata(response)
         metadata["provider"] = self.provider
         metadata["input_text"] = request["input"]
         metadata["instructions"] = request["instructions"]
+        if retried:
+            metadata["output_retry"] = True
         if metadata["status"] != "completed":
             details = _field(response, "incomplete_details")
             reason = _field(details, "reason")
@@ -286,11 +302,15 @@ class OpenAIManager(_RemoteManager):
                 f"OpenAI response was not completed (status={metadata['status']}, reason={reason}).",
                 metadata,
             )
-        for item in _field(response, "output", []) or []:
-            for content in _field(item, "content", []) or []:
-                if _field(content, "type") == "refusal":
-                    raise ManagerError("OpenAI refused to return a decision.", metadata)
+        if self._has_refusal(response):
+            raise ManagerError("OpenAI refused to return a decision.", metadata)
         return self._decision(metadata)
+
+    @staticmethod
+    def _has_refusal(response: Any) -> bool:
+        return any(_field(content, "type") == "refusal"
+                   for item in _field(response, "output", []) or []
+                   for content in _field(item, "content", []) or [])
 
 
 class AnthropicManager(_RemoteManager):

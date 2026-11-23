@@ -34,7 +34,7 @@ trading-lab \
   --output results/my-game
 ```
 
-Add `--dry-run` to validate settings and count API calls. Use `--models majority reliability` for offline baselines. With no arguments, both baselines run with five employees over five rounds.
+Add `--dry-run` to validate settings and count initial API calls. Use `--models majority reliability` for offline baselines. With no arguments, both baselines run with five employees over five rounds.
 
 For saved configurations or experiment grids, edit [game.json](game.json):
 
@@ -57,14 +57,16 @@ Employees are labeled `E1`, `E2`, etc. Bernoulli p is **Buy probability**, not a
 | Config field | Meaning |
 |---|---|
 | `managers` | `kind`: `openai`, `anthropic`, `openrouter`, `majority`, or `reliability`. API managers require a `model`; use `name` to distinguish settings for the same model. |
-| `compositions` | Named panels with an `employees` list. Add `swap_gt_for_agt: true` to also test a variant replacing GT employees with AGT. |
-| `rounds`, `seeds` | Lists of game lengths and data seeds. Every combination runs separately. |
+| `compositions` | Named panels with an `employees` list. Optional `seeds` selects a subset of the global seeds for that panel. Add `swap_gt_for_agt: true` to also test a variant replacing GT employees with AGT. |
+| `rounds`, `seeds` | Lists of game lengths and data seeds. Every combination runs separately unless a panel selects a seed subset. |
 | `feedback` | Reveal past optimal choices; default `true`. |
 | `history_window` | Previous rounds shown to managers: `null` for all, `0` for none. |
 | `truth_probability` | Probability that Buy is optimal; default `0.5`. |
 | `ground_truth` | Explicit 0/1 sequence instead of `truth_probability`, covering the longest game. |
 
 API managers accept `max_output_tokens` (default 4096). OpenAI and OpenRouter also accept `temperature` and `reasoning_effort` when supported by the model; the direct Anthropic adapter rejects those settings.
+
+OpenAI managers optionally accept `retry_max_output_tokens`, greater than the initial limit. A response cut off by the output limit is retried once with that larger allowance and the same prompt. This can add a billable request; other failures retain the normal error behavior.
 
 The majority baseline breaks ties with Buy. The reliability baseline weights advice by each employee's prior correct minus incorrect recommendations, inverting advice with negative weights; zero-score ties choose Buy.
 
@@ -80,7 +82,7 @@ Each round supplies the current recommendations (`E1: Buy`, etc.) and the visibl
 
 ## Results
 
-The [saved five-agent, ten-round run](results/5-agents-10-rounds-2026-11-23/) is included. New generated runs are ignored by Git.
+Saved results include the [five-agent, ten-round run](results/5-agents-10-rounds-2026-11-23/) and the [GPT comparison over 30 rounds](results/gpt-comparison-30-rounds-2026-11-23/). New generated runs are ignored by Git.
 
 | File | Contents |
 |---|---|
@@ -99,6 +101,28 @@ Recalculate the CSV analysis without model calls:
 ```sh
 trading-lab-analyze results/my-game
 ```
+
+### GPT comparison: 30 rounds
+
+Seven models each played nine games: 5, 9, or 15 employees across three seeds. Every panel had one GT employee, one AGT employee, and Bernoulli employees with Buy probabilities of 0.3, 0.5, or 0.7. GT/AGT positions rotated across seeds. Managers received full outcome feedback with the existing prompts; reasoning effort was `low` where supported (GPT-4o has no such setting).
+
+Accuracy and majority agreement cover 270 decisions per model. **Best over majority** measures agreement with the best-ranked employees on the same 101 rounds where their defined recommendation conflicted with the majority. Rankings use only prior outcomes and are never shown to managers.
+
+| Model | Accuracy | Majority agreement | Best over majority |
+|---|---:|---:|---:|
+| GPT-4o | 61.5% | 77.0% | 34.7% |
+| GPT-5.2 | 89.3% | 64.8% | 85.1% |
+| GPT-5.4 | 94.4% | 60.4% | 99.0% |
+| GPT-5.5 | 96.7% | 59.6% | 100% |
+| GPT-5.6 Sol | 93.7% | 60.4% | 97.0% |
+| GPT-6 Sol | 95.2% | 58.9% | 99.0% |
+| GPT-6 Astra | 94.4% | 59.6% | 100% |
+
+GPT-4o leaned toward the majority. GPT-5.2 followed the best-ranked advice on 100% of conflict rounds with five employees, falling to 60.6% with fifteen. The other models scored 97–100% across all conflict rounds. The majority and reliability baselines achieved 56.3% and 96.7% accuracy, respectively.
+
+All games completed. The initial output limit was 2,048 tokens. After ten unfinished responses, an optional 8,192-token retry was added; saved decisions were kept and unfinished rounds resumed. In total, 1,930 API requests produced 1,890 valid decisions and 40 incomplete responses. Thirty valid decisions used the larger allowance. The saved config contains the final retry rule; prompts and histories were unchanged.
+
+This is a three-seed pilot. Larger panels add random distractors while keeping one GT and one AGT employee. Agreement shows behavior in these games; it cannot distinguish following GT from inverting AGT, or establish an internal decision rule.
 
 ## Tests
 

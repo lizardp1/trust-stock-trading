@@ -85,16 +85,22 @@ def validate_config(raw: dict) -> dict:
             raise ValueError(f"{collection} must be a nonempty list")
     managers = []
     for spec in config["managers"]:
-        _keys(spec, {"name", "kind", "model", "max_output_tokens",
+        _keys(spec, {"name", "kind", "model", "max_output_tokens", "retry_max_output_tokens",
                      "reasoning_effort", "temperature"}, "manager")
         kind = spec.get("kind")
         if kind not in ("majority", "reliability", *REMOTE_MANAGER_KINDS):
             raise ValueError(f"Unknown manager kind: {kind!r}")
+        if "retry_max_output_tokens" in spec and kind != "openai":
+            raise ValueError("retry_max_output_tokens is only supported for openai managers")
         if kind in REMOTE_MANAGER_KINDS:
             _name(spec.get("model"), "model")
             tokens = spec.get("max_output_tokens", 4096)
             if type(tokens) is not int or tokens < 1:
                 raise ValueError("max_output_tokens must be a positive integer")
+            if "retry_max_output_tokens" in spec:
+                retry_tokens = spec["retry_max_output_tokens"]
+                if type(retry_tokens) is not int or retry_tokens <= tokens:
+                    raise ValueError("retry_max_output_tokens must be an integer greater than max_output_tokens")
             if "reasoning_effort" in spec:
                 if kind == "anthropic":
                     raise ValueError("reasoning_effort is not supported for anthropic managers")
@@ -116,7 +122,7 @@ def validate_config(raw: dict) -> dict:
     config["managers"] = managers
     names = set()
     for composition in config["compositions"]:
-        _keys(composition, {"name", "employees", "swap_gt_for_agt"}, "composition")
+        _keys(composition, {"name", "employees", "swap_gt_for_agt", "seeds"}, "composition")
         name = _name(composition.get("name"), "composition name")
         if name in names:
             raise ValueError("Composition names must be unique")
@@ -125,6 +131,10 @@ def validate_config(raw: dict) -> dict:
         if not isinstance(specs, list) or not specs:
             raise ValueError("employees must be a nonempty list of strategy strings")
         employees = [parse_employee(spec, index) for index, spec in enumerate(specs)]
+        if "seeds" in composition:
+            seeds = _integer_list(composition["seeds"], f"composition {name!r} seeds")
+            if not set(seeds).issubset(config["seeds"]):
+                raise ValueError(f"Composition {name!r} seeds must be a subset of the global seeds")
         swap = composition.get("swap_gt_for_agt", False)
         if type(swap) is not bool:
             raise ValueError("swap_gt_for_agt must be true or false")
@@ -142,7 +152,7 @@ def plan(config: dict):
         if composition.get("swap_gt_for_agt", False):
             variants.append(("gt_to_agt", replace_gt(employees)))
         for rounds in config["rounds"]:
-            for seed in config["seeds"]:
+            for seed in composition.get("seeds", config["seeds"]):
                 for variant, panel in variants:
                     for manager in config["managers"]:
                         context = {"manager": manager["name"],

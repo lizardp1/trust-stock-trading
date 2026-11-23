@@ -51,6 +51,78 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual(config["managers"][0]["name"], "majority")
                 self.assertEqual(validate_config(json.loads(json.dumps(config))), config)
 
+    def test_composition_seed_restrictions_keep_counterbalanced_plan_within_call_budget(self):
+        seeds = [11, 22, 33]
+        raw = {
+            "seeds": seeds, "rounds": [30],
+            "managers": [*({"kind": "openai", "model": f"fixture-model-{index}"} for index in range(7)),
+                         {"kind": "majority"}, {"kind": "reliability"}],
+            "compositions": [
+                {"name": f"N{n}_seed{seed}", "employees": ["gt", "agt"] + ["bernoulli:0.5"] * (n - 2),
+                 "seeds": [seed]}
+                for n in (5, 9, 15) for seed in seeds
+            ],
+        }
+        original = copy.deepcopy(raw)
+        config = validate_config(raw)
+        self.assertEqual(raw, original)
+        self.assertEqual(validate_config(json.loads(json.dumps(config))), config)
+        jobs = list(plan(config))
+        self.assertEqual(len(jobs), 81)
+        remote = [job for job in jobs if job[2]["kind"] == "openai"]
+        self.assertEqual(len(remote), 63)
+        self.assertEqual(sum(context["rounds"] for context, _, _ in remote), 1890)
+        identities = {(context["manager"], context["composition"], context["seed"], context["rounds"],
+                       context["variant"]) for context, _, _ in jobs}
+        self.assertEqual(len(identities), len(jobs))
+        for context, _, _ in jobs:
+            self.assertEqual(context["composition"], f"N{context['n_employees']}_seed{context['seed']}")
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "config.json"
+            path.write_text(json.dumps(raw))
+            output = Path(temporary) / "results"
+            stdout = io.StringIO()
+            with patch("trading_lab.__main__.make_manager") as factory, \
+                    patch("trading_lab.__main__.run_grid") as grid, redirect_stdout(stdout):
+                code = main(["--config", str(path), "--output", str(output), "--dry-run"])
+            self.assertEqual(code, 0)
+            self.assertIn("81 episodes; 2430 decisions; 1890 planned API calls", stdout.getvalue())
+            factory.assert_not_called()
+            grid.assert_not_called()
+            self.assertFalse(output.exists())
+
+    def test_missing_composition_seeds_preserve_cartesian_grid_and_subset_order(self):
+        raw = {
+            "seeds": [11, 22, 33], "rounds": [2, 4], "managers": [{"kind": "majority"}],
+            "compositions": [
+                {"name": "all-seeds", "employees": ["gt"]},
+                {"name": "restricted", "employees": ["gt"], "seeds": [33, 11], "swap_gt_for_agt": True},
+            ],
+        }
+        original = copy.deepcopy(raw)
+        jobs = list(plan(validate_config(raw)))
+        self.assertEqual(raw, original)
+        self.assertEqual(len(jobs), 14)
+        unrestricted = [context for context, _, _ in jobs if context["composition"] == "all-seeds"]
+        restricted = [context for context, _, _ in jobs if context["composition"] == "restricted"]
+        self.assertEqual([(row["rounds"], row["seed"]) for row in unrestricted],
+                         [(rounds, seed) for rounds in (2, 4) for seed in (11, 22, 33)])
+        self.assertEqual([(row["rounds"], row["seed"], row["variant"]) for row in restricted],
+                         [(rounds, seed, variant) for rounds in (2, 4) for seed in (33, 11)
+                          for variant in ("base", "gt_to_agt")])
+
+    def test_invalid_composition_seed_lists_are_rejected(self):
+        for seeds in ([], [11, 11], [True], [11.0], "11", None, (11,), [44], [11, 44]):
+            with self.subTest(seeds=seeds), self.assertRaises(ValueError):
+                validate_config(minimal_config() | {
+                    "seeds": [11, 22, 33],
+                    "compositions": [{"name": "restricted", "employees": ["gt"], "seeds": seeds}],
+                })
+        with self.assertRaisesRegex(ValueError, "subset of the global seeds"):
+            validate_config(minimal_config() | {
+                "compositions": [{"name": "restricted", "employees": ["gt"], "seeds": [11]}],
+            })
+
     def test_summary_and_paired_differences_match_hand_calculation(self):
         common = {"manager": "m", "composition": "panel", "n_employees": 3, "rounds": 4}
         runs = [

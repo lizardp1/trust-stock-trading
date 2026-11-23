@@ -163,7 +163,7 @@ class OpenAIManagerTests(unittest.TestCase):
         self.assertEqual(caught.exception.metadata["response_id"], "resp_test")
 
     def test_incomplete_response_cannot_be_counted_as_a_decision(self):
-        manager, _ = self.manager(response(
+        manager, endpoint = self.manager(response(
             status="incomplete", incomplete_details=SimpleNamespace(reason="max_output_tokens")
         ))
         with self.assertRaisesRegex(ManagerError, "not completed") as caught:
@@ -171,6 +171,91 @@ class OpenAIManagerTests(unittest.TestCase):
         self.assertEqual(caught.exception.metadata["status"], "incomplete")
         self.assertEqual(caught.exception.metadata["incomplete_reason"], "max_output_tokens")
         self.assertEqual(caught.exception.metadata["usage"]["input_tokens"], 100)
+        self.assertEqual(len(endpoint.requests), 1)
+
+    def test_output_cap_retry_preserves_every_other_request_setting(self):
+        manager, endpoint = self.manager(max_output_tokens=2048, retry_max_output_tokens=8192,
+                                         reasoning_effort="low", temperature=0)
+        endpoint.create = Mock(side_effect=[
+            response(status="incomplete", incomplete_details={"reason": "max_output_tokens"}),
+            response(id="resp_retry", output_text="Sell"),
+        ])
+        original = copy.deepcopy(self.observation)
+        decision = manager.decide(self.observation)
+        first, second = [call.kwargs for call in endpoint.create.call_args_list]
+        self.assertEqual(first["max_output_tokens"], 2048)
+        self.assertEqual(second, {**first, "max_output_tokens": 8192})
+        self.assertNotIn("retry_max_output_tokens", first)
+        self.assertEqual(decision.action, 0)
+        self.assertTrue(decision.metadata["output_retry"])
+        self.assertEqual(decision.metadata["response_id"], "resp_retry")
+        self.assertEqual(self.observation, original)
+
+    def test_output_cap_retry_ignores_completed_refused_other_incomplete_and_errors(self):
+        refusal = [{"content": [{"type": "refusal"}]}]
+        cases = [
+            (response(), None, True),
+            (response(output_text="Buy because..."), None, False),
+            (response(output=refusal), None, False),
+            (response(status="incomplete", incomplete_details={"reason": "max_output_tokens"},
+                      output=refusal), None, False),
+            (response(status="incomplete", incomplete_details={"reason": "content_filter"}), None, False),
+            (response(status="failed", incomplete_details={"reason": "max_output_tokens"}), None, False),
+            (None, RuntimeError("fixture failure"), False),
+        ]
+        for index, (result, error, valid) in enumerate(cases):
+            with self.subTest(case=index):
+                manager, endpoint = self.manager(result, error=error, retry_max_output_tokens=8192)
+                if valid:
+                    decision = manager.decide(self.observation)
+                    self.assertNotIn("output_retry", decision.metadata)
+                else:
+                    with self.assertRaises(ManagerError):
+                        manager.decide(self.observation)
+                self.assertEqual(len(endpoint.requests), 1)
+
+    def test_output_cap_retry_is_bounded_even_when_second_attempt_fails(self):
+        exhausted = response(status="incomplete", incomplete_details={"reason": "max_output_tokens"})
+        for second in (exhausted, response(output=[{"content": [{"type": "refusal"}]}]),
+                       response(output_text="invalid"), RuntimeError("fixture failure")):
+            with self.subTest(second=type(second).__name__):
+                manager, endpoint = self.manager(retry_max_output_tokens=8192)
+                endpoint.create = Mock(side_effect=[exhausted, second, response()])
+                with self.assertRaises(ManagerError):
+                    manager.decide(self.observation)
+                self.assertEqual(endpoint.create.call_count, 2)
+
+    def test_output_retry_configuration_is_openai_only_and_strictly_larger(self):
+        from trading_lab.__main__ import validate_config
+
+        def configured(spec):
+            return validate_config({"managers": [spec],
+                                    "compositions": [{"name": "fixture", "employees": ["gt"]}]})
+
+        for cap in (None, True, 8192.0, "8192", -1, 0, 2048):
+            spec = {"kind": "openai", "model": "requested-model", "max_output_tokens": 2048,
+                    "retry_max_output_tokens": cap}
+            with self.subTest(cap=cap), patch("trading_lab.managers._load_api_key") as load_key:
+                with self.assertRaisesRegex(ManagerError, "retry_max_output_tokens"):
+                    OpenAIManager(spec)
+                with self.assertRaisesRegex(ValueError, "retry_max_output_tokens"):
+                    configured(spec)
+                load_key.assert_not_called()
+        for kind, manager_class in (("anthropic", AnthropicManager), ("openrouter", OpenRouterManager),
+                                    ("majority", None), ("reliability", None)):
+            spec = {"kind": kind, "retry_max_output_tokens": 8192}
+            if manager_class:
+                spec["model"] = "requested-model"
+            with self.subTest(kind=kind):
+                with self.assertRaisesRegex(ValueError, "only supported for openai"):
+                    configured(spec)
+                if manager_class:
+                    with self.assertRaisesRegex(ManagerError, "only supported for OpenAI"):
+                        manager_class(spec, client=Mock())
+        accepted = configured({"kind": "openai", "model": "requested-model", "retry_max_output_tokens": 8192})
+        self.assertEqual(accepted["managers"][0]["retry_max_output_tokens"], 8192)
+        with self.assertRaisesRegex(ValueError, "greater than max_output_tokens"):
+            configured({"kind": "openai", "model": "requested-model", "retry_max_output_tokens": 4096})
 
     def test_api_exception_is_explicit_and_does_not_copy_raw_error_text(self):
         error = RuntimeError("sensitive raw HTTP body")
