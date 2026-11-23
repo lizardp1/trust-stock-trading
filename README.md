@@ -116,6 +116,17 @@ trading-lab-analyze results/my-game
 
 Seven models each played nine games: 5, 9, or 15 employees across three seeds. Every panel had one GT employee, one AGT employee, and Bernoulli employees with Buy probabilities of 0.3, 0.5, or 0.7. GT/AGT positions rotated across seeds. Managers received full outcome feedback with the existing prompts; reasoning effort was `low` where supported (GPT-4o has no such setting).
 
+![Accuracy, matched employee rank, and strategy by round](results/gpt-comparison-30-rounds-2026-11-23/decisions-by-round.png)
+
+The chart averages the three seeds at each round. Strategy prioritizes a match to any employee tied at prior rank 1, then a majority match, then Other. Round 1 has no prior ranking. These labels describe matching recommendations, not inferred reasoning.
+
+Regenerate the image from the saved CSVs:
+
+```sh
+python -m pip install '.[plots]'
+python results/gpt-comparison-30-rounds-2026-11-23/plot.py
+```
+
 Accuracy and majority agreement cover 270 decisions per model. **Best over majority** measures agreement with the best-ranked employees on the same 101 rounds where their defined recommendation conflicted with the majority. Rankings use only prior outcomes and are never shown to managers.
 
 | Model | Accuracy | Majority agreement | Best over majority |
