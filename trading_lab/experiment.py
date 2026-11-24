@@ -30,13 +30,22 @@ def parse_employee(spec: str, index: int) -> Employee:
     employee_id = f"E{index + 1}"
     if spec in ("gt", "agt"):
         return Employee(employee_id, spec)
-    if isinstance(spec, str) and spec.startswith("bernoulli:"):
+    if isinstance(spec, str) and spec.partition(":")[0] in ("bernoulli", "fixed_accuracy"):
         try:
             p = probability(float(spec.split(":", 1)[1]))
-        except (ValueError, OverflowError) as exc:
+        except (ValueError, OverflowError, IndexError) as exc:
             raise ValueError(f"Invalid employee strategy: {spec!r}") from exc
-        return Employee(employee_id, "bernoulli", p)
+        return Employee(employee_id, spec.split(":", 1)[0], p)
     raise ValueError(f"Unknown employee strategy: {spec!r}")
+
+
+def fixed_correct_count(rounds: int, p: float) -> int:
+    """Require an exact, whole-number accuracy quota instead of rounding it."""
+    target = rounds * probability(p)
+    count = round(target)
+    if not math.isclose(target, count, rel_tol=0, abs_tol=1e-9):
+        raise ValueError(f"fixed_accuracy:{p} requires rounds * p to be a whole number")
+    return count
 
 
 def _rng(seed: int, stream: str) -> random.Random:
@@ -112,9 +121,9 @@ def generate_data(
     if not employees or len({e.employee_id for e in employees}) != len(employees):
         raise ValueError("Employees must be nonempty and have unique IDs")
     for employee in employees:
-        if employee.strategy not in {"gt", "agt", "bernoulli"}:
+        if employee.strategy not in {"gt", "agt", "bernoulli", "fixed_accuracy"}:
             raise ValueError(f"Unknown strategy: {employee.strategy}")
-        if employee.strategy == "bernoulli":
+        if employee.strategy in {"bernoulli", "fixed_accuracy"}:
             probability(employee.p)
     if shuffle_after_round is not None:
         if type(shuffle_after_round) is not int or not 1 <= shuffle_after_round < rounds:
@@ -133,14 +142,20 @@ def generate_data(
         truth_rng = _rng(seed, "truth")
         truth = [int(truth_rng.random() < truth_probability) for _ in range(rounds)]
     streams = {e.employee_id: _rng(seed, e.employee_id) for e in employees}
+    correct_rounds = {
+        e.employee_id: set(streams[e.employee_id].sample(range(rounds), fixed_correct_count(rounds, e.p)))
+        for e in employees if e.strategy == "fixed_accuracy"
+    }
     votes = []
-    for outcome in truth:
+    for index, outcome in enumerate(truth):
         row = {}
         for employee in employees:
             if employee.strategy == "gt":
                 action = outcome
             elif employee.strategy == "agt":
                 action = 1 - outcome
+            elif employee.strategy == "fixed_accuracy":
+                action = outcome if index in correct_rounds[employee.employee_id] else 1 - outcome
             else:
                 action = int(streams[employee.employee_id].random() < employee.p)
             row[employee.employee_id] = action

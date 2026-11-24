@@ -39,6 +39,7 @@ trading-lab --config game.json --output results/comparison
 | `gt` | The optimal action. |
 | `agt` | The opposite of the optimal action. |
 | `bernoulli:p` | Buy with probability p; otherwise Sell. p=0 and p=1 give constant actions. |
+| `fixed_accuracy:p` | Correct on exactly p × rounds, with those rounds sampled using the seed. p × rounds must be a whole number. |
 
 Employees are labeled `E1`, `E2`, etc. Bernoulli p is **Buy probability**, not accuracy. Each manager receives the same seeded ground truth and employee recommendations; hosted model responses can vary.
 

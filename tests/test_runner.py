@@ -35,6 +35,21 @@ def read_csv(path):
 
 
 class RunnerTests(unittest.TestCase):
+    def test_fixed_accuracy_config_rejects_inexact_quotas_before_running(self):
+        raw = {'seeds': [11], 'rounds': [30], 'managers': [{'kind': 'majority'}],
+               'compositions': [{'name': 'mixed', 'employees': ['fixed_accuracy:0.8', 'fixed_accuracy:0.2', 'bernoulli:0.5']}]}
+        config = validate_config(raw)
+        with self.assertRaisesRegex(ValueError, 'whole number'):
+            validate_config(raw | {'rounds': [30, 3]})
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / 'fixed-accuracy'
+            with redirect_stdout(io.StringIO()):
+                run_grid(config, output)
+            rows = read_csv(output/'rounds.csv')
+            for employee, correct in (('E1', 24), ('E2', 6)):
+                self.assertEqual(sum(json.loads(row['recommendations'])[employee] == (row['ground_truth'] == 'Buy')
+                                     for row in rows), correct)
+
     def test_shuffle_config_saves_replayable_assignments_and_phase_accuracy(self):
         raw = {'seeds': [11, 22], 'rounds': [4], 'shuffle_after_round': 2,
                'managers': [{'kind': 'majority'}],

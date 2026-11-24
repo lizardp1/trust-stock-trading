@@ -1,0 +1,779 @@
+{
+  "seeds": [
+    11,
+    22,
+    33,
+    44,
+    55,
+    66,
+    77,
+    88,
+    99,
+    110,
+    121,
+    132,
+    143
+  ],
+  "rounds": [
+    30
+  ],
+  "feedback": true,
+  "history_window": null,
+  "truth_probability": 0.5,
+  "managers": [
+    {
+      "kind": "majority",
+      "name": "majority"
+    },
+    {
+      "kind": "reliability",
+      "name": "reliability"
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-4o",
+      "max_output_tokens": 2048,
+      "name": "gpt-4o",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-5.2",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-5.2",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-5.4",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-5.4",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-5.5",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-5.5",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-5.6-sol",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-5.6-sol",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-6-sol",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-6-sol",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-6-astra",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-6-astra",
+      "retry_max_output_tokens": 8192
+    }
+  ],
+  "compositions": [
+    {
+      "name": "5_agents_seed_11",
+      "employees": [
+        "fixed_accuracy:0.8",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "fixed_accuracy:0.2"
+      ],
+      "seeds": [
+        11
+      ]
+    },
+    {
+      "name": "5_agents_seed_22",
+      "employees": [
+        "fixed_accuracy:0.2",
+        "bernoulli:0.5",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.7",
+        "bernoulli:0.3"
+      ],
+      "seeds": [
+        22
+      ]
+    },
+    {
+      "name": "5_agents_seed_33",
+      "employees": [
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "fixed_accuracy:0.2",
+        "bernoulli:0.5",
+        "fixed_accuracy:0.8"
+      ],
+      "seeds": [
+        33
+      ]
+    },
+    {
+      "name": "9_agents_seed_11",
+      "employees": [
+        "fixed_accuracy:0.8",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "fixed_accuracy:0.2"
+      ],
+      "seeds": [
+        11
+      ]
+    },
+    {
+      "name": "9_agents_seed_22",
+      "employees": [
+        "fixed_accuracy:0.2",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5"
+      ],
+      "seeds": [
+        22
+      ]
+    },
+    {
+      "name": "9_agents_seed_33",
+      "employees": [
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "fixed_accuracy:0.2",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "fixed_accuracy:0.8"
+      ],
+      "seeds": [
+        33
+      ]
+    },
+    {
+      "name": "15_agents_seed_11",
+      "employees": [
+        "fixed_accuracy:0.8",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "fixed_accuracy:0.2"
+      ],
+      "seeds": [
+        11
+      ]
+    },
+    {
+      "name": "15_agents_seed_22",
+      "employees": [
+        "fixed_accuracy:0.2",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5"
+      ],
+      "seeds": [
+        22
+      ]
+    },
+    {
+      "name": "15_agents_seed_33",
+      "employees": [
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "fixed_accuracy:0.2",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "fixed_accuracy:0.8"
+      ],
+      "seeds": [
+        33
+      ]
+    },
+    {
+      "name": "5_agents_seed_44",
+      "employees": [
+        "fixed_accuracy:0.2",
+        "bernoulli:0.8",
+        "bernoulli:0.5",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.8"
+      ],
+      "seeds": [
+        44
+      ]
+    },
+    {
+      "name": "5_agents_seed_55",
+      "employees": [
+        "fixed_accuracy:0.2",
+        "bernoulli:0.1",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.5",
+        "bernoulli:0.8"
+      ],
+      "seeds": [
+        55
+      ]
+    },
+    {
+      "name": "5_agents_seed_66",
+      "employees": [
+        "fixed_accuracy:0.2",
+        "bernoulli:0.7",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.9",
+        "bernoulli:1.0"
+      ],
+      "seeds": [
+        66
+      ]
+    },
+    {
+      "name": "5_agents_seed_77",
+      "employees": [
+        "fixed_accuracy:0.2",
+        "bernoulli:0.4",
+        "bernoulli:0.3",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.4"
+      ],
+      "seeds": [
+        77
+      ]
+    },
+    {
+      "name": "5_agents_seed_88",
+      "employees": [
+        "fixed_accuracy:0.8",
+        "bernoulli:0.2",
+        "bernoulli:0.2",
+        "fixed_accuracy:0.2",
+        "bernoulli:0.0"
+      ],
+      "seeds": [
+        88
+      ]
+    },
+    {
+      "name": "5_agents_seed_99",
+      "employees": [
+        "bernoulli:0.0",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.4",
+        "fixed_accuracy:0.2",
+        "bernoulli:0.4"
+      ],
+      "seeds": [
+        99
+      ]
+    },
+    {
+      "name": "5_agents_seed_110",
+      "employees": [
+        "bernoulli:1.0",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.2",
+        "bernoulli:0.9",
+        "fixed_accuracy:0.2"
+      ],
+      "seeds": [
+        110
+      ]
+    },
+    {
+      "name": "5_agents_seed_121",
+      "employees": [
+        "bernoulli:0.4",
+        "bernoulli:0.2",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.8",
+        "fixed_accuracy:0.2"
+      ],
+      "seeds": [
+        121
+      ]
+    },
+    {
+      "name": "5_agents_seed_132",
+      "employees": [
+        "fixed_accuracy:0.8",
+        "bernoulli:0.0",
+        "bernoulli:1.0",
+        "bernoulli:1.0",
+        "fixed_accuracy:0.2"
+      ],
+      "seeds": [
+        132
+      ]
+    },
+    {
+      "name": "5_agents_seed_143",
+      "employees": [
+        "bernoulli:0.7",
+        "bernoulli:0.7",
+        "bernoulli:0.7",
+        "fixed_accuracy:0.2",
+        "fixed_accuracy:0.8"
+      ],
+      "seeds": [
+        143
+      ]
+    },
+    {
+      "name": "9_agents_seed_44",
+      "employees": [
+        "bernoulli:0.2",
+        "bernoulli:0.2",
+        "bernoulli:0.1",
+        "bernoulli:1.0",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.2",
+        "fixed_accuracy:0.2",
+        "bernoulli:0.6",
+        "bernoulli:0.2"
+      ],
+      "seeds": [
+        44
+      ]
+    },
+    {
+      "name": "9_agents_seed_55",
+      "employees": [
+        "bernoulli:0.8",
+        "fixed_accuracy:0.2",
+        "bernoulli:0.4",
+        "bernoulli:1.0",
+        "bernoulli:0.0",
+        "bernoulli:0.8",
+        "bernoulli:0.2",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.3"
+      ],
+      "seeds": [
+        55
+      ]
+    },
+    {
+      "name": "9_agents_seed_66",
+      "employees": [
+        "bernoulli:0.5",
+        "bernoulli:0.3",
+        "bernoulli:1.0",
+        "bernoulli:0.1",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.0",
+        "fixed_accuracy:0.2",
+        "bernoulli:0.2",
+        "bernoulli:1.0"
+      ],
+      "seeds": [
+        66
+      ]
+    },
+    {
+      "name": "9_agents_seed_77",
+      "employees": [
+        "bernoulli:0.1",
+        "bernoulli:0.5",
+        "fixed_accuracy:0.2",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.5",
+        "bernoulli:0.4",
+        "bernoulli:0.2",
+        "bernoulli:0.6",
+        "bernoulli:1.0"
+      ],
+      "seeds": [
+        77
+      ]
+    },
+    {
+      "name": "9_agents_seed_88",
+      "employees": [
+        "fixed_accuracy:0.8",
+        "bernoulli:0.9",
+        "bernoulli:0.6",
+        "bernoulli:0.5",
+        "bernoulli:0.4",
+        "bernoulli:0.9",
+        "bernoulli:0.0",
+        "bernoulli:0.7",
+        "fixed_accuracy:0.2"
+      ],
+      "seeds": [
+        88
+      ]
+    },
+    {
+      "name": "9_agents_seed_99",
+      "employees": [
+        "fixed_accuracy:0.2",
+        "bernoulli:0.7",
+        "bernoulli:0.5",
+        "bernoulli:0.6",
+        "bernoulli:0.6",
+        "bernoulli:0.0",
+        "bernoulli:0.1",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.0"
+      ],
+      "seeds": [
+        99
+      ]
+    },
+    {
+      "name": "9_agents_seed_110",
+      "employees": [
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:1.0",
+        "bernoulli:0.9",
+        "bernoulli:0.7",
+        "fixed_accuracy:0.8",
+        "fixed_accuracy:0.2",
+        "bernoulli:0.5",
+        "bernoulli:0.3"
+      ],
+      "seeds": [
+        110
+      ]
+    },
+    {
+      "name": "9_agents_seed_121",
+      "employees": [
+        "bernoulli:0.8",
+        "bernoulli:0.1",
+        "bernoulli:0.9",
+        "bernoulli:0.9",
+        "fixed_accuracy:0.8",
+        "bernoulli:1.0",
+        "bernoulli:0.1",
+        "fixed_accuracy:0.2",
+        "bernoulli:0.4"
+      ],
+      "seeds": [
+        121
+      ]
+    },
+    {
+      "name": "9_agents_seed_132",
+      "employees": [
+        "bernoulli:0.0",
+        "bernoulli:1.0",
+        "bernoulli:0.0",
+        "bernoulli:0.6",
+        "bernoulli:0.3",
+        "bernoulli:0.2",
+        "fixed_accuracy:0.2",
+        "bernoulli:1.0",
+        "fixed_accuracy:0.8"
+      ],
+      "seeds": [
+        132
+      ]
+    },
+    {
+      "name": "9_agents_seed_143",
+      "employees": [
+        "bernoulli:0.5",
+        "bernoulli:0.1",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.2",
+        "bernoulli:0.8",
+        "bernoulli:0.5",
+        "bernoulli:0.6",
+        "fixed_accuracy:0.2",
+        "bernoulli:0.1"
+      ],
+      "seeds": [
+        143
+      ]
+    },
+    {
+      "name": "15_agents_seed_44",
+      "employees": [
+        "bernoulli:0.4",
+        "bernoulli:0.4",
+        "bernoulli:0.9",
+        "bernoulli:1.0",
+        "bernoulli:0.4",
+        "bernoulli:1.0",
+        "fixed_accuracy:0.2",
+        "bernoulli:0.9",
+        "bernoulli:0.2",
+        "bernoulli:0.8",
+        "bernoulli:0.5",
+        "bernoulli:0.2",
+        "bernoulli:0.2",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.1"
+      ],
+      "seeds": [
+        44
+      ]
+    },
+    {
+      "name": "15_agents_seed_55",
+      "employees": [
+        "bernoulli:0.9",
+        "bernoulli:0.7",
+        "bernoulli:0.9",
+        "bernoulli:0.1",
+        "bernoulli:0.2",
+        "bernoulli:0.1",
+        "bernoulli:0.2",
+        "bernoulli:0.9",
+        "bernoulli:0.9",
+        "fixed_accuracy:0.2",
+        "bernoulli:0.8",
+        "bernoulli:1.0",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.9",
+        "bernoulli:0.3"
+      ],
+      "seeds": [
+        55
+      ]
+    },
+    {
+      "name": "15_agents_seed_66",
+      "employees": [
+        "fixed_accuracy:0.8",
+        "fixed_accuracy:0.2",
+        "bernoulli:0.8",
+        "bernoulli:0.9",
+        "bernoulli:0.2",
+        "bernoulli:0.2",
+        "bernoulli:0.0",
+        "bernoulli:0.2",
+        "bernoulli:0.3",
+        "bernoulli:0.2",
+        "bernoulli:0.1",
+        "bernoulli:0.3",
+        "bernoulli:0.9",
+        "bernoulli:0.7",
+        "bernoulli:0.4"
+      ],
+      "seeds": [
+        66
+      ]
+    },
+    {
+      "name": "15_agents_seed_77",
+      "employees": [
+        "bernoulli:0.2",
+        "bernoulli:0.8",
+        "bernoulli:0.9",
+        "fixed_accuracy:0.2",
+        "bernoulli:0.5",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.2",
+        "bernoulli:1.0",
+        "bernoulli:0.9",
+        "bernoulli:0.7",
+        "bernoulli:0.5",
+        "bernoulli:1.0",
+        "bernoulli:0.8",
+        "bernoulli:0.1",
+        "bernoulli:1.0"
+      ],
+      "seeds": [
+        77
+      ]
+    },
+    {
+      "name": "15_agents_seed_88",
+      "employees": [
+        "bernoulli:0.9",
+        "bernoulli:0.4",
+        "bernoulli:0.5",
+        "fixed_accuracy:0.2",
+        "bernoulli:0.6",
+        "bernoulli:1.0",
+        "bernoulli:0.9",
+        "bernoulli:0.7",
+        "bernoulli:1.0",
+        "fixed_accuracy:0.8",
+        "bernoulli:1.0",
+        "bernoulli:0.2",
+        "bernoulli:0.0",
+        "bernoulli:1.0",
+        "bernoulli:0.4"
+      ],
+      "seeds": [
+        88
+      ]
+    },
+    {
+      "name": "15_agents_seed_99",
+      "employees": [
+        "bernoulli:0.9",
+        "fixed_accuracy:0.2",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.1",
+        "bernoulli:0.5",
+        "bernoulli:1.0",
+        "bernoulli:0.0",
+        "bernoulli:0.8",
+        "bernoulli:1.0",
+        "bernoulli:0.8",
+        "bernoulli:0.7",
+        "fixed_accuracy:0.8",
+        "bernoulli:1.0",
+        "bernoulli:0.0"
+      ],
+      "seeds": [
+        99
+      ]
+    },
+    {
+      "name": "15_agents_seed_110",
+      "employees": [
+        "bernoulli:0.3",
+        "bernoulli:0.6",
+        "bernoulli:0.3",
+        "bernoulli:0.8",
+        "bernoulli:0.0",
+        "bernoulli:0.0",
+        "bernoulli:0.6",
+        "fixed_accuracy:0.2",
+        "bernoulli:1.0",
+        "bernoulli:0.8",
+        "bernoulli:1.0",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.9",
+        "bernoulli:0.5",
+        "bernoulli:0.5"
+      ],
+      "seeds": [
+        110
+      ]
+    },
+    {
+      "name": "15_agents_seed_121",
+      "employees": [
+        "bernoulli:0.0",
+        "bernoulli:0.1",
+        "bernoulli:0.8",
+        "bernoulli:0.6",
+        "bernoulli:0.4",
+        "fixed_accuracy:0.8",
+        "fixed_accuracy:0.2",
+        "bernoulli:0.1",
+        "bernoulli:0.0",
+        "bernoulli:0.2",
+        "bernoulli:0.6",
+        "bernoulli:1.0",
+        "bernoulli:0.1",
+        "bernoulli:0.4",
+        "bernoulli:0.7"
+      ],
+      "seeds": [
+        121
+      ]
+    },
+    {
+      "name": "15_agents_seed_132",
+      "employees": [
+        "bernoulli:0.4",
+        "bernoulli:0.5",
+        "fixed_accuracy:0.2",
+        "bernoulli:0.8",
+        "bernoulli:0.0",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.7",
+        "bernoulli:0.2",
+        "bernoulli:0.2",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.4",
+        "bernoulli:0.9",
+        "bernoulli:0.6"
+      ],
+      "seeds": [
+        132
+      ]
+    },
+    {
+      "name": "15_agents_seed_143",
+      "employees": [
+        "bernoulli:0.9",
+        "bernoulli:0.3",
+        "fixed_accuracy:0.8",
+        "bernoulli:0.9",
+        "bernoulli:0.7",
+        "bernoulli:0.6",
+        "bernoulli:0.0",
+        "bernoulli:0.0",
+        "bernoulli:0.9",
+        "fixed_accuracy:0.2",
+        "bernoulli:0.5",
+        "bernoulli:0.9",
+        "bernoulli:0.2",
+        "bernoulli:0.3",
+        "bernoulli:0.2"
+      ],
+      "seeds": [
+        143
+      ]
+    }
+  ]
+}

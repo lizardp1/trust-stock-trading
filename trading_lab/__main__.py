@@ -14,7 +14,7 @@ from pathlib import Path
 
 from . import __version__
 from .analysis import RAW_ROUND_FIELDS, write_analysis
-from .experiment import (generate_data, parse_employee, probability, replace_gt, run_episode,
+from .experiment import (fixed_correct_count, generate_data, parse_employee, probability, replace_gt, run_episode,
                          shuffle_strategy_sources, validate_shuffle_sources)
 from .managers import make_manager
 
@@ -136,6 +136,10 @@ def validate_config(raw: dict) -> dict:
         if not isinstance(specs, list) or not specs:
             raise ValueError("employees must be a nonempty list of strategy strings")
         employees = [parse_employee(spec, index) for index, spec in enumerate(specs)]
+        for employee in employees:
+            if employee.strategy == "fixed_accuracy":
+                for rounds in config["rounds"]:
+                    fixed_correct_count(rounds, employee.p)
         if "seeds" in composition:
             seeds = _integer_list(composition["seeds"], f"composition {name!r} seeds")
             if not set(seeds).issubset(config["seeds"]):
@@ -330,7 +334,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, help="JSON game/grid configuration; CLI options override its values")
     parser.add_argument("--models", nargs="+", metavar="MODEL",
                         help="Bare OpenAI IDs, openai:MODEL, anthropic:MODEL, openrouter:PROVIDER/MODEL, or majority/reliability")
-    parser.add_argument("--agents", nargs="+", metavar="STRATEGY", help="Employee strategies: gt, agt, bernoulli:p")
+    parser.add_argument("--agents", nargs="+", metavar="STRATEGY", help="Employee strategies: gt, agt, bernoulli:p, fixed_accuracy:p")
     parser.add_argument("--rounds", nargs="+", type=int, metavar="N", help="One or more episode lengths")
     parser.add_argument("--seeds", nargs="+", type=int, metavar="SEED", help="One or more data seeds")
     parser.add_argument("--output", type=Path, help="A new or empty results directory")

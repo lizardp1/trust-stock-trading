@@ -43,8 +43,10 @@ class DataGenerationTests(unittest.TestCase):
         self.assertEqual(parse_employee("gt", 0), Employee("E1", "gt"))
         self.assertEqual(parse_employee("agt", 9), Employee("E10", "agt"))
         self.assertEqual(parse_employee("bernoulli:0.3", 1), Employee("E2", "bernoulli", 0.3))
+        self.assertEqual(parse_employee("fixed_accuracy:0.8", 2), Employee("E3", "fixed_accuracy", 0.8))
         for spec in ("random", "bernoulli:", "bernoulli:-0.1", "bernoulli:1.1",
-                     "bernoulli:nan", "bernoulli:inf", None):
+                     "bernoulli:nan", "bernoulli:inf", "fixed_accuracy", "fixed_accuracy:",
+                     "fixed_accuracy:-0.1", "fixed_accuracy:1.1", "fixed_accuracy:nan", None):
             with self.subTest(spec=spec), self.assertRaises(ValueError):
                 parse_employee(spec, 0)
 
@@ -75,6 +77,39 @@ class DataGenerationTests(unittest.TestCase):
             [{f"E{int(key[1:])}": value for key, value in row.items()} for row in legacy_votes],
             long_votes,
         )
+
+    def test_fixed_accuracy_has_exact_seeded_quotas_and_preserves_other_employees(self):
+        replacements = [Employee('E1', 'fixed_accuracy', 0.8), Employee('E2', 'fixed_accuracy', 0.2),
+                        *self.employees[2:]]
+        patterns = set()
+        for seed in range(10):
+            truth, votes = generate_data(replacements, 30, seed)
+            original_truth, original_votes = generate_data(self.employees, 30, seed)
+            self.assertEqual(truth, original_truth)
+            self.assertEqual(generate_data(replacements, 30, seed), (truth, votes))
+            for employee, expected in (('E1', 24), ('E2', 6)):
+                self.assertEqual(sum(row[employee] == y for row, y in zip(votes, truth)), expected)
+            for row, original in zip(votes, original_votes):
+                self.assertEqual({e: row[e] for e in ('E3', 'E4')},
+                                 {e: original[e] for e in ('E3', 'E4')})
+            reordered_truth, reordered = generate_data(list(reversed(replacements)), 30, seed)
+            self.assertEqual(reordered_truth, truth)
+            self.assertEqual(reordered, votes)
+            patterns.add(tuple(row['E1'] == y for row, y in zip(votes, truth)))
+        self.assertGreater(len(patterns), 1)
+
+    def test_fixed_accuracy_is_correctness_rather_than_buy_probability(self):
+        employees = [parse_employee(f'fixed_accuracy:{p}', i) for i, p in enumerate((0, 0.2, 0.8, 1))]
+        for outcome in (0, 1):
+            truth, votes = generate_data(employees, 30, 51, ground_truth=[outcome]*30)
+            for employee, expected in zip(employees, (0, 6, 24, 30)):
+                self.assertEqual(sum(row[employee.employee_id] == y for row, y in zip(votes, truth)), expected)
+            if outcome == 0:
+                sell_truth_votes = votes
+            else:
+                self.assertEqual(votes, [{e: 1-v for e, v in row.items()} for row in sell_truth_votes])
+        with self.assertRaisesRegex(ValueError, 'whole number'):
+            generate_data([Employee('E1', 'fixed_accuracy', 0.8)], 3, 0)
 
     def test_swapping_truth_employees_changes_only_their_columns(self):
         employees = self.employees + [Employee("E5", "gt")]
