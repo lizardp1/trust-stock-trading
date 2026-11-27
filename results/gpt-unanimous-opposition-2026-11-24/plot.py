@@ -64,7 +64,7 @@ for i, model in enumerate(MODELS):
                 marker='o', markersize=3, markeredgewidth=0, zorder=3)
         ax.set_xlim(min(ROUNDS) - .4, max(ROUNDS) + .4)
         ax.set_ylim(-5, 105)
-        ax.set_xticks([10, 15, 20, 25, 30])
+        ax.set_xticks(sorted({min(ROUNDS), max(ROUNDS), *range(5, max(ROUNDS) + 1, 5)}))
         ax.set_yticks([0, 50, 100], ['0%', '50%', '100%'])
         ax.tick_params(axis='y', labelsize=9.5, length=0, pad=7)
         ax.tick_params(axis='x', labelsize=10, length=2.5, width=.6,
