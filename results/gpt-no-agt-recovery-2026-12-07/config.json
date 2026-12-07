@@ -1,0 +1,66 @@
+{
+  "source": "../gpt-comparison-30-rounds-2026-11-23",
+  "source_sha256": {
+    "config.json": "1f1a5a53c9fbbc8b0fcd07dd7fd6f3922a0fcb8afb790e5e7590daa3f8e04c15",
+    "rounds.csv": "bc7df351f7635961403e81d09be5c35ff8b175f656546e3d246ea8ab4e9f8934"
+  },
+  "error_rounds": [
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30
+  ],
+  "seeds": [
+    11,
+    22,
+    33,
+    44
+  ],
+  "continue_through_round": 30,
+  "independent_branches": true,
+  "budget_usd": 500,
+  "replacement_buy_probabilities": {
+    "11": {
+      "5": 0.1,
+      "9": 0.7,
+      "15": 0.0
+    },
+    "22": {
+      "5": 0.7,
+      "9": 0.6,
+      "15": 0.3
+    },
+    "33": {
+      "5": 0.0,
+      "9": 0.5,
+      "15": 0.8
+    },
+    "44": {
+      "5": 0.2,
+      "9": 0.6,
+      "15": 0.1
+    }
+  }
+}
