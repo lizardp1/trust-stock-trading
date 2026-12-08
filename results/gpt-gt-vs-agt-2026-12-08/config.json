@@ -1,0 +1,88 @@
+{
+  "seeds": [
+    11,
+    22,
+    33,
+    44
+  ],
+  "rounds": [
+    30
+  ],
+  "feedback": true,
+  "history_window": null,
+  "truth_probability": 0.5,
+  "managers": [
+    {
+      "kind": "openai",
+      "model": "gpt-4o",
+      "max_output_tokens": 2048,
+      "name": "gpt-4o",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-5.2",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-5.2",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-5.4",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-5.4",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-5.5",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-5.5",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-5.6-sol",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-5.6-sol",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-6-sol",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-6-sol",
+      "retry_max_output_tokens": 8192
+    },
+    {
+      "kind": "openai",
+      "model": "gpt-6-astra",
+      "max_output_tokens": 2048,
+      "reasoning_effort": "low",
+      "name": "gpt-6-astra",
+      "retry_max_output_tokens": 8192
+    }
+  ],
+  "compositions": [
+    {
+      "name": "9_agents_fixed_population",
+      "employees": [
+        "bernoulli:0.6",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "gt",
+        "bernoulli:0.5",
+        "bernoulli:0.7",
+        "bernoulli:0.3",
+        "bernoulli:0.5"
+      ],
+      "swap_gt_for_agt": true
+    }
+  ]
+}
