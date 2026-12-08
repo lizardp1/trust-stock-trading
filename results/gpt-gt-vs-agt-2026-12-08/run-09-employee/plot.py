@@ -77,11 +77,11 @@ def load_rates(run_dir, *, partial=False):
             coverage[manager] = counts
     if not rates:
         raise ValueError("No rounds have decisions from both arms yet.")
-    return rounds, rates, coverage, len(expected) // 2
+    return rounds, rates, coverage, len(expected) // 2, len(employees)
 
 
 def plot(run_dir, *, partial=False):
-    rounds, rates, coverage, expected_pairs = load_rates(run_dir, partial=partial)
+    rounds, rates, coverage, expected_pairs, employee_count = load_rates(run_dir, partial=partial)
 
     import matplotlib
     matplotlib.use("Agg")
@@ -89,7 +89,8 @@ def plot(run_dir, *, partial=False):
 
     fig, axes = plt.subplots(len(rates), 3, figsize=(14, max(4.5, 1.75 * len(rates) + 1.2)),
                              sharex=True, sharey="col", squeeze=False)
-    fig.subplots_adjust(left=.15, right=.97, top=.88, bottom=.085, hspace=.30, wspace=.24)
+    fig.subplots_adjust(left=.15, right=.97, top=.88, bottom=1.4 / fig.get_figheight(),
+                        hspace=.30, wspace=.24)
     for (behavior, differing, gap), (manager, (follow, go_against, disagreement, cumulative_gap)) in zip(
             axes, rates.items()):
         behavior.plot(rounds, follow, color="#0072B2", marker="o", markersize=3, label="Follow GT")
@@ -123,7 +124,7 @@ def plot(run_dir, *, partial=False):
         axis.set_xlim(.5, len(rounds) + .5)
         axis.set_xticks([1, *range(5, len(rounds) + 1, 5)])
         axis.set_xlabel("Round")
-    title = "Following GT vs. going against AGT"
+    title = f"Following GT vs. going against AGT ({employee_count} employees)"
     if partial:
         title += " — preview"
     fig.suptitle(title, x=.15, y=.98, ha="left", fontweight="bold")
@@ -131,8 +132,10 @@ def plot(run_dir, *, partial=False):
                bbox_to_anchor=(.14, .958), frameon=False, ncols=2)
     pairs = sum(sum(counts) for counts in coverage.values())
     coverage_note = " n is the number of paired seeds per round." if partial else ""
-    fig.text(.15, .025, f"{pairs:,} of {expected_pairs:,} decision pairs.{coverage_note} "
-             "Positive gap means Follow GT is higher.", fontsize=9, color="#465569")
+    fig.text(.15, .025, f"{pairs:,} of {expected_pairs:,} decision pairs.{coverage_note}\n"
+             "Paired disagreement is the proportion of instances where the manager chose differently in the GT vs. AGT rounds.\n"
+             "Cumulative gap is (Follow GT) -- (Go against AGT) across all decisions through that round.",
+             va="bottom", fontsize=9, color="#465569")
     output = run_dir / ("gt-vs-agt-by-round-preview.png" if partial else "gt-vs-agt-by-round.png")
     fig.savefig(output, dpi=180, facecolor="white")
     plt.close(fig)
