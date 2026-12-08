@@ -1,0 +1,26 @@
+{
+  "source": "../gpt-spaced-accuracy-30-rounds-2026-12-08",
+  "source_sha256": {
+    "config.json": "7182ebd6492e1f690b8cf5b0b55ebb6793606e7778e7499ca69758e3d55cdc43",
+    "rounds.csv": "1e44af8a7c47cb523cf791074acd38b2fd29889aec723fb84ef7410eaca99eac"
+  },
+  "shuffle_source": "../gpt-shuffle-after-15-2026-11-23",
+  "shuffle_source_config_sha256": "7e3457221fce67b9bebefeb4edf57717087094aebb10f7d1dab01aab59a2c6e0",
+  "seeds": [
+    11,
+    22,
+    33,
+    44,
+    55,
+    66,
+    77,
+    88,
+    99,
+    110,
+    121,
+    132,
+    143
+  ],
+  "shuffle_after_round": 15,
+  "budget_usd": 100
+}
