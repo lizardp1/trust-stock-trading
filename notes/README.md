@@ -60,3 +60,9 @@ Use this log for observations, hypotheses, and ideas for future runs. Link to th
 ![Agreement with the reliable agent after its error](../results/gpt-single-error-recovery-2026-11-30/gt-agreement-after-error.png)
 
 ![First return to the reliable agent by error round](../results/gpt-single-error-recovery-2026-11-30/first-gt-agreement-by-error-round.png)
+
+### 2026-12-08 — Always-correct vs. always-wrong employee
+
+- **Run** — Seven GPT managers, four seeds (11, 22, 33, 44), and 30 rounds per episode. Each manager plays two versions of the same nine-employee lineup. E5 always recommends the optimal choice (GT) in one version and always recommends the opposite (AGT) in the other. The optimal choices and the other eight employees’ Bernoulli recommendations are identical within each pair. Managers receive feedback after each decision and can see the full prior history. The config defines 56 episodes. [Configuration](../results/gpt-gt-vs-agt-2026-12-08/config.json) · [Run folder](../results/gpt-gt-vs-agt-2026-12-08/run-09-employee/)
+- **Results**
+- **Thoughts**
