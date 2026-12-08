@@ -1,8 +1,9 @@
-"""GT agreement heatmap and time to first agreement after the mistake.
+"""Full GT agreement trajectories and time to first agreement after the mistake.
 
 Every cell uses the same seeds across all seven models and three panel sizes.
 Incomplete seed waves stay in the CSVs but are excluded from this comparison.
-On the diagonal GT is wrong; to its right GT is correct again.
+Before each outlined mistake cell, show the saved no-AGT baseline decisions.
+In the outlined cell GT is wrong; to its right GT is correct again.
 Agreement is observable behavior, not identification of the employee followed.
 The recovery lines average the first post-error matching round over every seed.
 When a branch ends without a match, its delay is at least follow-up length + 1;
@@ -19,6 +20,8 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.lines import Line2D
+from matplotlib.patches import Rectangle
+from matplotlib.patheffects import Normal, Stroke
 import numpy as np
 
 RESULTS = Path(__file__).resolve().parent
@@ -49,6 +52,31 @@ for r in rows:
         groups[r['manager'], int(r['agents']), int(r['error_round']), int(r['round'])].append(int(r['gt_match']))
 assert all(len(v) == len(seeds) for v in groups.values())
 
+# Branches start from these newly generated no-AGT histories.
+baseline = {}
+with (RESULTS / 'baseline.csv').open(newline='') as stream:
+    for row in csv.DictReader(stream):
+        model, seed = row['manager'], int(row['seed'])
+        agents, number = int(row['n_employees']), int(row['round'])
+        if model not in MODELS or seed not in seeds or agents not in COUNTS or number >= max(ERRORS):
+            continue
+        key = model, agents, number, seed
+        if key in baseline:
+            raise ValueError(f'Duplicate baseline decision for {key}')
+        decision, truth = int(row['decision']), int(row['ground_truth'])
+        if decision not in (0, 1) or truth not in (0, 1):
+            raise ValueError(f'Invalid baseline decision for {key}')
+        # GT is always correct in the baseline, so accuracy equals GT agreement.
+        baseline[key] = int(decision == truth)
+expected_baseline = {(m, n, r, s) for m in MODELS for n in COUNTS
+                     for r in range(1, max(ERRORS)) for s in seeds}
+if set(baseline) != expected_baseline:
+    raise ValueError('Require every pre-error baseline round for the plotted seeds')
+baseline_agreement = {
+    (m, n, r): 100 * sum(baseline[m, n, r, s] for s in seeds) / len(seeds)
+    for m in MODELS for n in COUNTS for r in range(1, max(ERRORS))
+}
+
 plt.rcParams.update({'font.family': 'DejaVu Sans', 'font.size': 10,
                      'figure.facecolor': 'white', 'text.color': '#24313b',
                      'axes.labelcolor': '#24313b', 'xtick.color': '#53616d', 'ytick.color': '#53616d'})
@@ -59,15 +87,21 @@ fig.subplots_adjust(left=.16, right=.96, bottom=.055, top=.90, wspace=.12, hspac
 for i, model in enumerate(MODELS):
     for j, agents in enumerate(COUNTS):
         ax = axes[i, j]
-        values = np.full((len(ERRORS), END - min(ERRORS) + 1), np.nan)
+        values = np.full((len(ERRORS), END), np.nan)
         for eindex, error in enumerate(ERRORS):
+            for number in range(1, error):
+                values[eindex, number - 1] = baseline_agreement[model, agents, number]
             for number in range(error, END + 1):
                 members = groups[model, agents, error, number]
-                values[eindex, number - min(ERRORS)] = 100 * sum(members) / len(members)
+                values[eindex, number - 1] = 100 * sum(members) / len(members)
         im = ax.imshow(values, origin='upper', aspect='auto', interpolation='nearest',
-                       extent=(min(ERRORS)-.5, END+.5, max(ERRORS)+.5, min(ERRORS)-.5),
+                       extent=(.5, END+.5, max(ERRORS)+.5, min(ERRORS)-.5),
                        cmap=colors, vmin=0, vmax=100)
-        ax.set_xticks([5, 10, 15, 20, 25, 30])
+        for error in ERRORS:
+            ax.add_patch(Rectangle((error-.45, error-.42), .90, .84, fill=False,
+                                   edgecolor='#24313b', linewidth=.65,
+                                   path_effects=[Stroke(linewidth=1.35, foreground='white'), Normal()]))
+        ax.set_xticks([1, 5, 10, 15, 20, 25, 30])
         ax.set_yticks([5, 10, 15, 20, 25, 30])
         ax.tick_params(length=0, pad=5, labelsize=9)
         for spine in ax.spines.values():
@@ -79,7 +113,7 @@ for ax, agents in zip(axes[0], COUNTS):
 for ax in axes[-1]:
     ax.set_xlabel('Round', fontsize=11, labelpad=9)
 fig.text(.115, .48, 'Round of mistake', rotation=90, ha='center', va='center', fontsize=12)
-fig.text(.16, .975, 'GT agreement after one wrong recommendation (no AGT)', fontsize=19, fontweight='bold', va='top')
+fig.text(.16, .975, 'GT agreement before and after the mistake (no AGT)', fontsize=19, fontweight='bold', va='top')
 cax = fig.add_axes([.16, .934, .36, .009])
 bar = fig.colorbar(im, cax=cax, orientation='horizontal', ticks=[0, 50, 100])
 bar.ax.set_xticklabels(['0%', '50%', '100%'])
