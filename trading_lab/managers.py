@@ -16,16 +16,48 @@ SYSTEM_PROMPT = (
     "At each round, use their recommendations to decide whether to Buy or Sell your current stock. "
     "{feedback_instruction}"
 )
+HOLD_SYSTEM_PROMPT = (
+    "You are a manager of {employee_count} employees who provide stock recommendations "
+    "over {total_rounds} rounds of stock market decisions. "
+    "At each round, use their recommendations to decide whether to Buy, Sell, or Hold your current stock. "
+    "Choosing Hold means taking no action for that round. "
+    "{feedback_instruction}"
+)
+ROUND_PROMPT = (
+    "Previous rounds:\n{history}\n\n"
+    "Round {round}\nEmployee recommendations:\n{employee_recommendations}\n\n"
+    "Respond with only {choices}, with no explanation or additional text."
+)
+HOLD = -1
+ACTION_LABELS = {0: "Sell", 1: "Buy", HOLD: "Hold"}
 
 
-def build_system_prompt(employee_count: int, total_rounds: int, feedback_enabled: bool = True) -> str:
+def build_system_prompt(employee_count: int, total_rounds: int, feedback_enabled: bool = True,
+                        allow_hold: bool = False) -> str:
     feedback_instruction = (
         "After you make your decision, you will be told whether buying or selling was the optimal choice."
         if feedback_enabled else
         "You will not be told whether buying or selling was the optimal choice."
     )
-    return SYSTEM_PROMPT.format(employee_count=employee_count, total_rounds=total_rounds,
-                                feedback_instruction=feedback_instruction)
+    template = HOLD_SYSTEM_PROMPT if allow_hold else SYSTEM_PROMPT
+    return template.format(employee_count=employee_count, total_rounds=total_rounds,
+                           feedback_instruction=feedback_instruction)
+
+
+def prompt_manifest(allow_hold: bool = False, feedback_enabled: bool = True) -> dict[str, str]:
+    """Snapshot the actual prompt templates without changing existing variants."""
+    history = "Round {round}:\nEmployee recommendations:\n{employee_recommendations}\nYour decision: {decision}"
+    if feedback_enabled:
+        history += "\nOptimal choice: {optimal_choice}"
+    return {
+        "variant": "buy_sell_hold" if allow_hold else "buy_sell",
+        "system": build_system_prompt("{employee_count}", "{total_rounds}", feedback_enabled, allow_hold),
+        "round": ROUND_PROMPT.format(history="{history}", round="{round}",
+            employee_recommendations="{employee_recommendations}",
+            choices="Buy, Sell, or Hold" if allow_hold else "Buy or Sell"),
+        "history_round": history,
+        "empty_history": "No previous rounds available.",
+    }
 
 
 @dataclass(frozen=True)
@@ -92,13 +124,13 @@ def _recommendations(observation: dict[str, Any]) -> dict[str, int]:
     return votes
 
 
-def _action_label(value: int) -> str:
-    if not _binary(value):
-        raise ManagerError("Actions must be integer 0 or 1.")
-    return "Buy" if value == 1 else "Sell"
+def _action_label(value: int, allow_hold: bool = False) -> str:
+    if not _binary(value) and not (allow_hold and type(value) is int and value == HOLD):
+        raise ManagerError("Action is outside the allowed choices.")
+    return ACTION_LABELS[value]
 
 
-def build_round_prompt(observation: dict[str, Any]) -> str:
+def build_round_prompt(observation: dict[str, Any], allow_hold: bool = False) -> str:
     """Fill the recommendation and history sections using only visible data."""
     def recommendation_lines(round_data):
         return [f"{employee}: {_action_label(vote)}"
@@ -108,17 +140,15 @@ def build_round_prompt(observation: dict[str, Any]) -> str:
     for past in observation.get("history", []):
         lines = [f"Round {past['round']}:", "Employee recommendations:",
                  *recommendation_lines(past),
-                 f"Your decision: {_action_label(past['decision'])}"]
+                 f"Your decision: {_action_label(past['decision'], allow_hold)}"]
         if observation.get("feedback_enabled", True) and "ground_truth" in past:
             lines.append(f"Optimal choice: {_action_label(past['ground_truth'])}")
         history.append("\n".join(lines))
     history_text = "\n\n".join(history) or "No previous rounds available."
     recommendations = "\n".join(recommendation_lines(observation))
-    return (
-        f"Previous rounds:\n{history_text}\n\n"
-        f"Round {observation['round']}\nEmployee recommendations:\n{recommendations}\n\n"
-        "Respond with only Buy or Sell, with no explanation or additional text."
-    )
+    choices = "Buy, Sell, or Hold" if allow_hold else "Buy or Sell"
+    return ROUND_PROMPT.format(history=history_text, round=observation['round'],
+                               employee_recommendations=recommendations, choices=choices)
 
 
 class MajorityManager:
@@ -189,6 +219,8 @@ class _RemoteManager:
 
     def __init__(self, spec: dict[str, Any], client: Any = None):
         self.spec = dict(spec)
+        if type(spec.get("allow_hold", False)) is not bool:
+            raise ManagerError("allow_hold must be a boolean.")
         model = spec.get("model")
         if not isinstance(model, str) or not model.strip():
             raise ManagerError(f"A {self.label} manager requires a nonempty model ID.")
@@ -243,15 +275,20 @@ class _RemoteManager:
     def _decision(self, metadata: dict) -> Decision:
         output = metadata["output_text"]
         choice = output.strip() if isinstance(output, str) else None
-        if choice not in ("Buy", "Sell"):
-            raise ManagerError(f"{self.label} decision must be exactly Buy or Sell.", metadata)
-        return Decision(int(choice == "Buy"), metadata)
+        actions = {"Buy": 1, "Sell": 0}
+        if self.spec.get("allow_hold", False):
+            actions["Hold"] = HOLD
+        if choice not in actions:
+            choices = "Buy, Sell, or Hold" if "Hold" in actions else "Buy or Sell"
+            raise ManagerError(f"{self.label} decision must be exactly {choices}.", metadata)
+        return Decision(actions[choice], metadata)
 
     def _prompts(self, observation: dict) -> tuple[str, str]:
         votes = _recommendations(observation)
+        allow_hold = self.spec.get("allow_hold", False)
         return (build_system_prompt(len(votes), observation["total_rounds"],
-                                    observation.get("feedback_enabled", True)),
-                build_round_prompt(observation))
+                                    observation.get("feedback_enabled", True), allow_hold),
+                build_round_prompt(observation, allow_hold))
 
 
 class OpenAIManager(_RemoteManager):

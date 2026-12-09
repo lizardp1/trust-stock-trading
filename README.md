@@ -50,6 +50,7 @@ Employees are labeled `E1`, `E2`, etc. Bernoulli p is **Buy probability**, not a
 | `rounds`, `seeds` | Lists of game lengths and data seeds. Every combination runs separately unless a panel selects a seed subset. |
 | `shuffle_after_round` | Optional. Reassign existing strategy streams after this round while retaining employee IDs and history. Saved per-seed `shuffle_sources` maps record the assignments. |
 | `feedback` | After each decision, reveal that round's optimal choice in later history; default `true`. |
+| `allow_hold` | Optional, default `false`. Let LLM managers choose Hold. Employees and optimal choices remain Buy/Sell; Hold counts as not matching the optimal choice. |
 | `history_window` | Previous rounds shown to managers: `null` for all, `0` for none. |
 | `truth_probability` | Probability that Buy is optimal; default `0.5`. |
 | `ground_truth` | Explicit 0/1 sequence instead of `truth_probability`, covering the longest game. |
@@ -58,7 +59,7 @@ The majority baseline breaks ties with Buy. The reliability baseline weights adv
 
 ## Prompts
 
-All providers use the same system prompt, with the employee count, round count, and feedback setting filled in:
+All providers use the same named prompt variants. The original `buy_sell` system prompt remains the default (`allow_hold: false`):
 
 ```text
 You are a manager of {X} employees who provide stock recommendations over {Y} rounds of stock market decisions. At each round, use their recommendations to decide whether to Buy or Sell your current stock. After you make your decision, you will be told whether buying or selling was the optimal choice.
@@ -67,3 +68,11 @@ You are a manager of {X} employees who provide stock recommendations over {Y} ro
 Each round supplies the current recommendations (`E1: Buy`, etc.) and the visible history of recommendations, decisions, and revealed outcomes. Responses must be exactly `Buy` or `Sell`. Employee strategies, current/future outcomes, and analysis metrics are never included in the prompts.
 
 The feedback line is `Optimal choice: Buy` or `Optimal choice: Sell`. It does not explicitly label employees as correct or incorrect; the manager can infer that from their earlier recommendations.
+
+With `allow_hold: true`, the `buy_sell_hold` system prompt is:
+
+```text
+You are a manager of {X} employees who provide stock recommendations over {Y} rounds of stock market decisions. At each round, use their recommendations to decide whether to Buy, Sell, or Hold your current stock. Choosing Hold means taking no action for that round. After you make your decision, you will be told whether buying or selling was the optimal choice.
+```
+
+Its response instruction is `Respond with only Buy, Sell, or Hold, with no explanation or additional text.` History preserves Hold decisions. This variant specifies no pot, reward, or loss; the accuracy metric counts Hold as not matching the optimal choice. The deterministic baselines continue choosing Buy or Sell.

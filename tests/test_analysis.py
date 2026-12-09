@@ -603,7 +603,7 @@ class AnalysisTests(unittest.TestCase):
             with (directory / "rounds.csv").open(newline="") as stream:
                 reader = csv.DictReader(stream)
                 fields, valid_rows = reader.fieldnames, list(reader)
-            for override in ({"recommendations": "not JSON"}, {"decision": "Hold"},
+            for override in ({"recommendations": "not JSON"}, {"decision": "Wait"},
                              {"round": "1.5"}, {"recommendations": '{"E1":true}'}):
                 with self.subTest(override=override):
                     rows = copy.deepcopy(valid_rows)

@@ -61,7 +61,7 @@ def _cli_manager(value: str) -> dict:
 
 def validate_config(raw: dict) -> dict:
     _keys(raw, {"seeds", "rounds", "managers", "compositions", "feedback",
-                "history_window", "truth_probability", "ground_truth", "shuffle_after_round"}, "config")
+                "history_window", "truth_probability", "ground_truth", "shuffle_after_round", "allow_hold"}, "config")
     config = {"seeds": [0], "rounds": [20], "feedback": True,
               "history_window": None, "truth_probability": 0.5, **raw}
     _integer_list(config["seeds"], "seeds")
@@ -72,6 +72,8 @@ def validate_config(raw: dict) -> dict:
     probability(config["truth_probability"], "truth_probability")
     if type(config["feedback"]) is not bool:
         raise ValueError("feedback must be true or false")
+    if type(config.get("allow_hold", False)) is not bool:
+        raise ValueError("allow_hold must be true or false")
     window = config["history_window"]
     if window is not None and (type(window) is not int or window < 0):
         raise ValueError("history_window must be null or a nonnegative integer")
@@ -193,7 +195,10 @@ def plan(config: dict):
                                    "composition": composition["name"],
                                    "variant": variant, "seed": seed,
                                    "rounds": rounds, "n_employees": len(panel)}
-                        yield context, panel, manager
+                        spec = ({**manager, "allow_hold": True}
+                                if config.get("allow_hold", False) and manager["kind"] in REMOTE_MANAGER_KINDS
+                                else manager)
+                        yield context, panel, spec
 
 
 def _mean_sd(values: list[float]) -> tuple[float, float | None]:
@@ -308,7 +313,8 @@ def _run_grid(config: dict, output: Path) -> tuple[list[dict], list[dict]]:
                 manager = make_manager(spec)
                 try:
                     records = run_episode(manager, truth, votes, config["feedback"],
-                                          config["history_window"], record_round)
+                                          config["history_window"], record_round,
+                                          allow_hold=config.get("allow_hold", False))
                 finally:
                     _close_manager(manager)
             except (Exception, KeyboardInterrupt) as exc:
@@ -322,7 +328,7 @@ def _run_grid(config: dict, output: Path) -> tuple[list[dict], list[dict]]:
                 raise RuntimeError(f"Run stopped; completed rounds and failure details are in {output}: {exc}") from exc
             correct = sum(record["correct"] for record in records)
             result = {**context, "correct": correct, "accuracy": correct / len(records),
-                      "buy_rate": sum(record["decision"] for record in records) / len(records)}
+                      "buy_rate": sum(record["decision"] == 1 for record in records) / len(records)}
             runs.append(result)
     write_analysis(output)
     return summarize(runs)

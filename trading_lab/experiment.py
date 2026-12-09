@@ -173,11 +173,14 @@ def run_episode(
     manager, truth: list[int], votes: list[dict[str, int]],
     feedback: bool = True, history_window: int | None = None,
     on_round: Callable[[dict], None] | None = None,
+    allow_hold: bool = False,
 ) -> list[dict]:
     if not truth or len(truth) != len(votes):
         raise ValueError("Truth and vote rows must have the same nonzero length")
     if type(feedback) is not bool:
         raise ValueError("feedback must be a boolean")
+    if type(allow_hold) is not bool:
+        raise ValueError("allow_hold must be a boolean")
     if history_window is not None and (type(history_window) is not int or history_window < 0):
         raise ValueError("history_window must be null or a nonnegative integer")
     ids = set(votes[0])
@@ -196,8 +199,9 @@ def run_episode(
             "history": visible_history, "feedback_enabled": feedback,
         })
         decision = manager.decide(copy.deepcopy(observation))
-        if type(decision.action) is not int or decision.action not in (0, 1):
-            raise ValueError("Manager must return an integer decision: 0 or 1")
+        allowed = (0, 1, -1) if allow_hold else (0, 1)
+        if type(decision.action) is not int or decision.action not in allowed:
+            raise ValueError(f"Manager must return an integer decision in {allowed}")
         record = {
             "round": number, "ground_truth": outcome,
             "recommendations": dict(recommendations), "decision": decision.action,

@@ -13,6 +13,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from .managers import ACTION_LABELS, HOLD
+
 
 EPISODE_FIELDS = ("manager", "composition", "variant", "seed", "rounds", "n_employees")
 RAW_ROUND_FIELDS = (*EPISODE_FIELDS, "round", "ground_truth", "decision", "recommendations",
@@ -78,8 +80,10 @@ def analyze_rounds(rows: list[dict], shuffle_after_round: int | None = None) -> 
             raise ValueError("Recommendations must map nonempty employee IDs to binary integers")
         if type(row["n_employees"]) is not int or row["n_employees"] != len(votes):
             raise ValueError("n_employees must match the recommendation count")
-        if not _binary(row["decision"]) or not _binary(row["ground_truth"]):
-            raise ValueError("Manager decisions and ground truth must be binary integers")
+        if type(row["decision"]) is not int or row["decision"] not in ACTION_LABELS:
+            raise ValueError("Manager decisions must be 0 (Sell), 1 (Buy), or -1 (Hold)")
+        if not _binary(row["ground_truth"]):
+            raise ValueError("Ground truth must be binary integers")
         key = tuple(row[field] for field in EPISODE_FIELDS)
         state = states.get(key)
         if state is None:
@@ -113,7 +117,9 @@ def analyze_rounds(rows: list[dict], shuffle_after_round: int | None = None) -> 
         )
         highest_matching = [employee for employee in matching
                             if ranks[counts[employee]] == matching_rank]
-        if majority is not None and row["decision"] == majority:
+        if row["decision"] == HOLD:
+            decision_label = "Hold"
+        elif majority is not None and row["decision"] == majority:
             decision_label = "Majority"
         elif not matching:
             decision_label = "No matching employee"
@@ -168,7 +174,8 @@ def _percentage(matches: int, total: int) -> str:
     return f"{percentage}%"
 
 
-def _strategy_summaries(analyzed: list[dict], shuffle_after_round: int | None = None) -> list[dict]:
+def _strategy_summaries(analyzed: list[dict], shuffle_after_round: int | None = None,
+                        include_hold: bool = False, change_label: str = "shuffle") -> list[dict]:
     episodes = {}
     for row in analyzed:
         key = tuple(row[field] for field in EPISODE_FIELDS)
@@ -179,6 +186,7 @@ def _strategy_summaries(analyzed: list[dict], shuffle_after_round: int | None = 
     varying = [(field, label) for field, label in context_labels
                if len({rows[0][field] for rows in episodes.values()}) > 1]
     show_progress = any(len(rows) < rows[0]["rounds"] for rows in episodes.values())
+    include_hold = include_hold or any(row["decision"] == HOLD for row in analyzed)
     summaries = []
     for rows in episodes.values():
         completed = len(rows)
@@ -196,12 +204,16 @@ def _strategy_summaries(analyzed: list[dict], shuffle_after_round: int | None = 
                 summary["Progress"] += " (partial)"
         summary["Correct decisions"] = correct
         summary["Accuracy"] = _percentage(correct, completed)
+        if include_hold:
+            holds = sum(row["decision"] == HOLD for row in rows)
+            summary["Hold decisions"] = holds
+            summary["Hold %"] = _percentage(holds, completed)
         if shuffle_after_round is not None:
             for label, phase in (("before", [r for r in rows if r['round'] <= shuffle_after_round]),
                                  ("after", [r for r in rows if r['round'] > shuffle_after_round])):
                 phase_correct = sum(r['correct'] for r in phase)
-                summary[f"Correct {label} shuffle"] = phase_correct
-                summary[f"Accuracy {label} shuffle"] = _percentage(phase_correct, len(phase))
+                summary[f"Correct {label} {change_label}"] = phase_correct
+                summary[f"Accuracy {label} {change_label}"] = _percentage(phase_correct, len(phase))
         for label, strategy in (("Majority", "majority"), ("Best-ranked", "best_prior")):
             comparisons = [row[f"matches_{strategy}"] for row in rows
                            if row[f"matches_{strategy}"] is not None]
@@ -242,7 +254,8 @@ def read_rounds(path: Path) -> list[dict]:
             try:
                 recovered = {field: row[field] for field in EPISODE_FIELDS}
                 recovered.update({field: int(row[field]) for field in integer_fields})
-                recovered.update({field: actions[row[field].strip()] for field in ("ground_truth", "decision")})
+                recovered["ground_truth"] = actions[row["ground_truth"].strip()]
+                recovered["decision"] = {**actions, "-1": HOLD, "Hold": HOLD}[row["decision"].strip()]
                 recovered["recommendations"] = json.loads(row["recommendations"])
                 for field in ("model", "upstream_provider"):
                     recovered[field] = row.get(field) or ""
@@ -285,7 +298,7 @@ def _render_rounds(analyzed: list[dict]):
         rendered = dict(row)
         rendered["recommendations"] = json.dumps(row["recommendations"], separators=(",", ":"))
         for field in ("decision", "ground_truth"):
-            rendered[field] = "Buy" if row[field] else "Sell"
+            rendered[field] = ACTION_LABELS[row[field]]
         rendered["majority_action"] = (
             "Tie" if row["majority_action"] is None else "Buy" if row["majority_action"] else "Sell"
         )
@@ -311,9 +324,12 @@ def write_analysis(directory: Path, rows: list[dict] | None = None) -> list[dict
         rows = read_rounds(source) if source.exists() else _read_legacy_rounds(directory / "rounds.jsonl")
     config_path = directory / "config.json"
     config = json.loads(config_path.read_text(encoding="utf-8")) if config_path.exists() else {}
-    shuffle_after = config.get("shuffle_after_round")
+    if "shuffle_after_round" in config and "strategy_change_after_round" in config:
+        raise ValueError("Specify one analysis boundary: shuffle_after_round or strategy_change_after_round")
+    shuffle_after = config.get("strategy_change_after_round", config.get("shuffle_after_round"))
     analyzed = analyze_rounds(rows, shuffle_after_round=shuffle_after)
-    summaries = _strategy_summaries(analyzed, shuffle_after)
+    summaries = _strategy_summaries(analyzed, shuffle_after, include_hold=config.get("allow_hold", False),
+                                    change_label="change" if "strategy_change_after_round" in config else "shuffle")
     _atomic_csv(directory / "rounds.csv", ROUND_FIELDS, _render_rounds(analyzed))
     _atomic_csv(directory / "summary.csv", list(summaries[0]) if summaries else SUMMARY_FIELDS, summaries)
     return analyzed

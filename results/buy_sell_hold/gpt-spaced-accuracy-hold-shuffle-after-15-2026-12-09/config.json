@@ -1,0 +1,34 @@
+{
+  "source": "../gpt-spaced-accuracy-hold-30-rounds-2026-12-09",
+  "source_sha256": {
+    "config.json": "ef8c2ca21a4e5fae19ccfbe348e9c7912f3cfe953c80cb253cd66aa6a5b0511a",
+    "rounds.csv": "28220aeb2004ffddd53f4d7e643fbec08f3d09e1da48f7ed77b039abcc8afdef"
+  },
+  "shuffle_source": "../../gpt-shuffle-after-15-2026-11-23",
+  "shuffle_source_config_sha256": "7e3457221fce67b9bebefeb4edf57717087094aebb10f7d1dab01aab59a2c6e0",
+  "seeds": [
+    11,
+    22,
+    33,
+    44,
+    55,
+    66,
+    77,
+    88,
+    99,
+    110,
+    121,
+    132,
+    143
+  ],
+  "shuffle_after_round": 15,
+  "allow_hold": true,
+  "budget_usd": 150,
+  "prompts": {
+    "variant": "buy_sell_hold",
+    "system": "You are a manager of {employee_count} employees who provide stock recommendations over {total_rounds} rounds of stock market decisions. At each round, use their recommendations to decide whether to Buy, Sell, or Hold your current stock. Choosing Hold means taking no action for that round. After you make your decision, you will be told whether buying or selling was the optimal choice.",
+    "round": "Previous rounds:\n{history}\n\nRound {round}\nEmployee recommendations:\n{employee_recommendations}\n\nRespond with only Buy, Sell, or Hold, with no explanation or additional text.",
+    "history_round": "Round {round}:\nEmployee recommendations:\n{employee_recommendations}\nYour decision: {decision}\nOptimal choice: {optimal_choice}",
+    "empty_history": "No previous rounds available."
+  }
+}
