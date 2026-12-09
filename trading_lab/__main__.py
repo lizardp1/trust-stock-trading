@@ -13,10 +13,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import __version__
-from .analysis import RAW_ROUND_FIELDS, write_analysis
+from .analysis import RAW_ROUND_FIELDS, POT_FIELDS, write_analysis
 from .experiment import (fixed_correct_count, generate_data, parse_employee, probability, replace_gt, run_episode,
                          shuffle_strategy_sources, validate_shuffle_sources)
-from .managers import make_manager
+from .managers import make_manager, prompt_manifest, validate_starting_pot
 
 
 REMOTE_MANAGER_KINDS = ("openai", "anthropic", "openrouter")
@@ -61,7 +61,8 @@ def _cli_manager(value: str) -> dict:
 
 def validate_config(raw: dict) -> dict:
     _keys(raw, {"seeds", "rounds", "managers", "compositions", "feedback",
-                "history_window", "truth_probability", "ground_truth", "shuffle_after_round", "allow_hold"}, "config")
+                "history_window", "truth_probability", "ground_truth", "shuffle_after_round", "allow_hold",
+                "starting_pot", "incorrect_penalty", "prompts"}, "config")
     config = {"seeds": [0], "rounds": [20], "feedback": True,
               "history_window": None, "truth_probability": 0.5, **raw}
     _integer_list(config["seeds"], "seeds")
@@ -74,6 +75,13 @@ def validate_config(raw: dict) -> dict:
         raise ValueError("feedback must be true or false")
     if type(config.get("allow_hold", False)) is not bool:
         raise ValueError("allow_hold must be true or false")
+    validate_starting_pot(config.get('starting_pot'), config.get('allow_hold', False), config['feedback'],
+                         config.get('incorrect_penalty', 1))
+    prompts = prompt_manifest(config.get('allow_hold', False), config['feedback'], config.get('starting_pot'),
+                              config.get('incorrect_penalty', 1))
+    if 'prompts' in config and config['prompts'] != prompts:
+        raise ValueError('Saved prompts do not match this configuration')
+    config['prompts'] = prompts
     window = config["history_window"]
     if window is not None and (type(window) is not int or window < 0):
         raise ValueError("history_window must be null or a nonnegative integer")
@@ -198,6 +206,10 @@ def plan(config: dict):
                         spec = ({**manager, "allow_hold": True}
                                 if config.get("allow_hold", False) and manager["kind"] in REMOTE_MANAGER_KINDS
                                 else manager)
+                        if config.get('starting_pot') is not None and manager['kind'] in REMOTE_MANAGER_KINDS:
+                            spec = {**spec, 'starting_pot': config['starting_pot']}
+                            if config.get('incorrect_penalty', 1) != 1:
+                                spec['incorrect_penalty'] = config['incorrect_penalty']
                         yield context, panel, spec
 
 
@@ -219,6 +231,10 @@ def summarize(runs: list[dict]) -> tuple[list[dict], list[dict]]:
         summary.append(dict(zip(("manager", "composition", "variant", "n_employees", "rounds"), key),
                             n_seeds=len(rows), accuracy_mean=mean, accuracy_sd=sd,
                             buy_rate_mean=statistics.mean(row["buy_rate"] for row in rows)))
+        if 'final_pot' in rows[0]:
+            summary[-1].update(final_pot_mean=statistics.mean(row['final_pot'] for row in rows),
+                               net_gain_mean=statistics.mean(row['net_gain'] for row in rows),
+                               bankruptcy_rate=statistics.mean(row['bankrupt'] for row in rows))
     paired = []
     for key, seeds in paired_groups.items():
         complete = [values for values in seeds.values() if "gt_to_agt" in values and "base" in values]
@@ -288,7 +304,8 @@ def _run_grid(config: dict, output: Path) -> tuple[list[dict], list[dict]]:
     _write_json(output / "config.json", config)
     runs = []
     with (output / "rounds.csv").open("w", newline="", encoding="utf-8") as round_file:
-        writer = csv.DictWriter(round_file, fieldnames=RAW_ROUND_FIELDS)
+        pot_fields = POT_FIELDS if config.get('starting_pot') is not None else ()
+        writer = csv.DictWriter(round_file, fieldnames=(*RAW_ROUND_FIELDS, *pot_fields))
         writer.writeheader()
         round_file.flush()
         for context, employees, spec in plan(config):
@@ -304,7 +321,8 @@ def _run_grid(config: dict, output: Path) -> tuple[list[dict], list[dict]]:
                                  "ground_truth": record["ground_truth"], "decision": record["decision"],
                                  "recommendations": json.dumps(record["recommendations"], separators=(",", ":")),
                                  "model": metadata.get("model"),
-                                 "upstream_provider": metadata.get("upstream_provider")})
+                                 "upstream_provider": metadata.get("upstream_provider"),
+                                 **{field: record[field] for field in pot_fields}})
                 round_file.flush()
                 completed_rounds += 1
 
@@ -314,7 +332,9 @@ def _run_grid(config: dict, output: Path) -> tuple[list[dict], list[dict]]:
                 try:
                     records = run_episode(manager, truth, votes, config["feedback"],
                                           config["history_window"], record_round,
-                                          allow_hold=config.get("allow_hold", False))
+                                          allow_hold=config.get("allow_hold", False),
+                                          starting_pot=config.get('starting_pot'),
+                                          incorrect_penalty=config.get('incorrect_penalty', 1))
                 finally:
                     _close_manager(manager)
             except (Exception, KeyboardInterrupt) as exc:
@@ -329,6 +349,10 @@ def _run_grid(config: dict, output: Path) -> tuple[list[dict], list[dict]]:
             correct = sum(record["correct"] for record in records)
             result = {**context, "correct": correct, "accuracy": correct / len(records),
                       "buy_rate": sum(record["decision"] == 1 for record in records) / len(records)}
+            if pot_fields:
+                result.update(final_pot=records[-1]['pot_after'],
+                              net_gain=records[-1]['pot_after'] - config['starting_pot'],
+                              rounds_played=len(records), bankrupt=records[-1]['pot_after'] <= 0)
             runs.append(result)
     write_analysis(output)
     return summarize(runs)
@@ -371,10 +395,13 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         output = args.output or Path("results") / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
         summary, paired = run_grid(config, output)
-        print("\nMean accuracy across seeds:")
+        print("\nMean outcomes across seeds:" if config.get('starting_pot') is not None else "\nMean accuracy across seeds:")
         for row in summary:
             print(f"  {row['manager']:16} {row['composition']:16} {row['variant']:10} "
                   f"N={row['n_employees']:<3} T={row['rounds']:<4} {row['accuracy_mean']:.1%}")
+            if 'final_pot_mean' in row:
+                print(f"    Final pot ${row['final_pot_mean']:.2f}; net gain ${row['net_gain_mean']:+.2f}; "
+                      f"bankrupt {row['bankruptcy_rate']:.1%}")
         if paired:
             print("\nPaired accuracy difference (swapped minus base):")
             for row in paired:

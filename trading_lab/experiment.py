@@ -10,6 +10,8 @@ from collections import defaultdict
 from dataclasses import dataclass, replace
 from typing import Callable
 
+from .managers import HOLD, validate_starting_pot
+
 
 @dataclass(frozen=True)
 class Employee:
@@ -174,6 +176,8 @@ def run_episode(
     feedback: bool = True, history_window: int | None = None,
     on_round: Callable[[dict], None] | None = None,
     allow_hold: bool = False,
+    starting_pot: int | None = None,
+    incorrect_penalty: int = 1,
 ) -> list[dict]:
     if not truth or len(truth) != len(votes):
         raise ValueError("Truth and vote rows must have the same nonzero length")
@@ -181,6 +185,7 @@ def run_episode(
         raise ValueError("feedback must be a boolean")
     if type(allow_hold) is not bool:
         raise ValueError("allow_hold must be a boolean")
+    validate_starting_pot(starting_pot, allow_hold, feedback, incorrect_penalty)
     if history_window is not None and (type(history_window) is not int or history_window < 0):
         raise ValueError("history_window must be null or a nonnegative integer")
     ids = set(votes[0])
@@ -191,6 +196,7 @@ def run_episode(
         raise ValueError("Every round must contain the same employees and binary votes")
     history: list[dict] = []
     records = []
+    pot = starting_pot
     for number, (outcome, recommendations) in enumerate(zip(truth, votes), 1):
         visible_history = history if history_window is None else (
             history[-history_window:] if history_window else [])
@@ -198,6 +204,10 @@ def run_episode(
             "round": number, "total_rounds": len(truth), "recommendations": recommendations,
             "history": visible_history, "feedback_enabled": feedback,
         })
+        if pot is not None:
+            observation.update(starting_pot=starting_pot, pot=pot)
+            if incorrect_penalty != 1:
+                observation['incorrect_penalty'] = incorrect_penalty
         decision = manager.decide(copy.deepcopy(observation))
         allowed = (0, 1, -1) if allow_hold else (0, 1)
         if type(decision.action) is not int or decision.action not in allowed:
@@ -208,6 +218,10 @@ def run_episode(
             "correct": int(decision.action == outcome), "observation": observation,
             "metadata": decision.metadata,
         }
+        if pot is not None:
+            change = 0 if decision.action == HOLD else 1 if decision.action == outcome else -incorrect_penalty
+            record.update(pot_before=pot, pot_change=change, pot_after=pot + change)
+            pot += change
         records.append(record)
         if on_round is not None:
             on_round(record)
@@ -216,5 +230,9 @@ def run_episode(
                 "decision": decision.action}
         if feedback:
             past["ground_truth"] = outcome
+        if pot is not None:
+            past.update({field: record[field] for field in ('pot_before', 'pot_change', 'pot_after')})
         history.append(past)
+        if pot is not None and pot <= 0:
+            break
     return records

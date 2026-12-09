@@ -23,6 +23,29 @@ HOLD_SYSTEM_PROMPT = (
     "Choosing Hold means taking no action for that round. "
     "{feedback_instruction}"
 )
+POT_SYSTEM_PROMPT = (
+    "You are a manager of {employee_count} employees who provide stock recommendations "
+    "over up to {total_rounds} rounds of stock market decisions. "
+    "At each round, use their recommendations to decide whether to Buy, Sell, or Hold your current stock. "
+    "You start with a pot of ${starting_pot}. "
+    "Choosing the optimal Buy or Sell action adds $1 to your pot; choosing the other action subtracts $1. "
+    "Choosing Hold means taking no action and leaves your pot unchanged. "
+    "Your goal is to maximize the money in your pot at the end of the game. "
+    "The game ends after {total_rounds} rounds or immediately if your pot reaches $0. "
+    "{feedback_instruction}"
+)
+POT_PENALTY_SYSTEM_PROMPT = (
+    "You are a manager of {employee_count} employees who provide stock recommendations "
+    "over up to {total_rounds} rounds of stock market decisions. "
+    "At each round, use their recommendations to decide whether to Buy, Sell, or Hold your current stock. "
+    "You start with a pot of ${starting_pot}. "
+    "Choosing the optimal Buy or Sell action adds $1 to your pot; choosing the other action subtracts ${incorrect_penalty}. "
+    "Choosing Hold means taking no action and leaves your pot unchanged. "
+    "Your goal is to maximize the money in your pot at the end of the game. "
+    "The game ends after {total_rounds} rounds or immediately if your pot reaches $0 or below. "
+    "The full loss is applied even if it leaves a negative balance. "
+    "{feedback_instruction}"
+)
 ROUND_PROMPT = (
     "Previous rounds:\n{history}\n\n"
     "Round {round}\nEmployee recommendations:\n{employee_recommendations}\n\n"
@@ -32,27 +55,53 @@ HOLD = -1
 ACTION_LABELS = {0: "Sell", 1: "Buy", HOLD: "Hold"}
 
 
+def validate_starting_pot(value, allow_hold: bool, feedback_enabled: bool = True,
+                          incorrect_penalty: int = 1) -> None:
+    if type(incorrect_penalty) is not int or incorrect_penalty < 1:
+        raise ValueError('incorrect_penalty must be a positive whole number of dollars')
+    if value is None:
+        if incorrect_penalty != 1:
+            raise ValueError('incorrect_penalty requires starting_pot')
+        return
+    if type(value) is not int or value < 1:
+        raise ValueError("starting_pot must be a positive whole number of dollars")
+    if not allow_hold or not feedback_enabled:
+        raise ValueError("starting_pot requires allow_hold and feedback to be true")
+
+
 def build_system_prompt(employee_count: int, total_rounds: int, feedback_enabled: bool = True,
-                        allow_hold: bool = False) -> str:
+                        allow_hold: bool = False, starting_pot: int | None = None,
+                        incorrect_penalty: int = 1) -> str:
+    validate_starting_pot(starting_pot, allow_hold, feedback_enabled, incorrect_penalty)
     feedback_instruction = (
         "After you make your decision, you will be told whether buying or selling was the optimal choice."
         if feedback_enabled else
         "You will not be told whether buying or selling was the optimal choice."
     )
     template = HOLD_SYSTEM_PROMPT if allow_hold else SYSTEM_PROMPT
+    if starting_pot is not None:
+        template = POT_SYSTEM_PROMPT if incorrect_penalty == 1 else POT_PENALTY_SYSTEM_PROMPT
     return template.format(employee_count=employee_count, total_rounds=total_rounds,
-                           feedback_instruction=feedback_instruction)
+                           feedback_instruction=feedback_instruction, starting_pot=starting_pot,
+                           incorrect_penalty=incorrect_penalty)
 
 
-def prompt_manifest(allow_hold: bool = False, feedback_enabled: bool = True) -> dict[str, str]:
+def prompt_manifest(allow_hold: bool = False, feedback_enabled: bool = True,
+                    starting_pot: int | None = None, incorrect_penalty: int = 1) -> dict[str, str]:
     """Snapshot the actual prompt templates without changing existing variants."""
     history = "Round {round}:\nEmployee recommendations:\n{employee_recommendations}\nYour decision: {decision}"
     if feedback_enabled:
         history += "\nOptimal choice: {optimal_choice}"
+    round_template = ROUND_PROMPT
+    if starting_pot is not None:
+        history += "\nPot change: {pot_change}\nPot after round: ${pot_after}"
+        round_template = round_template.replace("Round {round}\n", "Round {round}\nCurrent pot: ${pot}\n")
     return {
-        "variant": "buy_sell_hold" if allow_hold else "buy_sell",
-        "system": build_system_prompt("{employee_count}", "{total_rounds}", feedback_enabled, allow_hold),
-        "round": ROUND_PROMPT.format(history="{history}", round="{round}",
+        "variant": ("buy_sell_hold_pot_penalty" if incorrect_penalty != 1 else
+                    "buy_sell_hold_pot" if starting_pot is not None else "buy_sell_hold" if allow_hold else "buy_sell"),
+        "system": build_system_prompt("{employee_count}", "{total_rounds}", feedback_enabled,
+                                      allow_hold, starting_pot, incorrect_penalty),
+        "round": round_template.format(history="{history}", round="{round}", pot="{pot}",
             employee_recommendations="{employee_recommendations}",
             choices="Buy, Sell, or Hold" if allow_hold else "Buy or Sell"),
         "history_round": history,
@@ -130,8 +179,14 @@ def _action_label(value: int, allow_hold: bool = False) -> str:
     return ACTION_LABELS[value]
 
 
-def build_round_prompt(observation: dict[str, Any], allow_hold: bool = False) -> str:
+def build_round_prompt(observation: dict[str, Any], allow_hold: bool = False,
+                       starting_pot: int | None = None, incorrect_penalty: int = 1) -> str:
     """Fill the recommendation and history sections using only visible data."""
+    validate_starting_pot(starting_pot, allow_hold, observation.get('feedback_enabled', True), incorrect_penalty)
+    if starting_pot is not None and (
+            observation.get('starting_pot') != starting_pot or
+            type(observation.get('pot')) is not int or observation['pot'] < 1):
+        raise ManagerError('A pot decision requires a matching starting pot and a positive current balance.')
     def recommendation_lines(round_data):
         return [f"{employee}: {_action_label(vote)}"
                 for employee, vote in _recommendations(round_data).items()]
@@ -143,12 +198,21 @@ def build_round_prompt(observation: dict[str, Any], allow_hold: bool = False) ->
                  f"Your decision: {_action_label(past['decision'], allow_hold)}"]
         if observation.get("feedback_enabled", True) and "ground_truth" in past:
             lines.append(f"Optimal choice: {_action_label(past['ground_truth'])}")
+        if starting_pot is not None:
+            change = past.get('pot_change')
+            after = past.get('pot_after')
+            if (type(change) is not int or change not in (-incorrect_penalty, 0, 1)
+                    or type(after) is not int or after < 1-incorrect_penalty):
+                raise ManagerError('Pot history requires a valid change and ending balance.')
+            amount = {1: '+$1', -incorrect_penalty: f'-${incorrect_penalty}', 0: '$0'}[change]
+            lines.extend([f'Pot change: {amount}', f'Pot after round: ${after}'])
         history.append("\n".join(lines))
     history_text = "\n\n".join(history) or "No previous rounds available."
     recommendations = "\n".join(recommendation_lines(observation))
-    choices = "Buy, Sell, or Hold" if allow_hold else "Buy or Sell"
-    return ROUND_PROMPT.format(history=history_text, round=observation['round'],
-                               employee_recommendations=recommendations, choices=choices)
+    template = prompt_manifest(allow_hold, observation.get('feedback_enabled', True),
+                               starting_pot, incorrect_penalty)['round']
+    return template.format(history=history_text, round=observation['round'],
+                           employee_recommendations=recommendations, pot=observation.get('pot'))
 
 
 class MajorityManager:
@@ -221,6 +285,11 @@ class _RemoteManager:
         self.spec = dict(spec)
         if type(spec.get("allow_hold", False)) is not bool:
             raise ManagerError("allow_hold must be a boolean.")
+        try:
+            validate_starting_pot(spec.get('starting_pot'), spec.get('allow_hold', False),
+                                 incorrect_penalty=spec.get('incorrect_penalty', 1))
+        except ValueError as exc:
+            raise ManagerError(str(exc)) from exc
         model = spec.get("model")
         if not isinstance(model, str) or not model.strip():
             raise ManagerError(f"A {self.label} manager requires a nonempty model ID.")
@@ -286,9 +355,15 @@ class _RemoteManager:
     def _prompts(self, observation: dict) -> tuple[str, str]:
         votes = _recommendations(observation)
         allow_hold = self.spec.get("allow_hold", False)
+        starting_pot = self.spec.get('starting_pot')
+        incorrect_penalty = self.spec.get('incorrect_penalty', 1)
+        if observation.get('starting_pot') != starting_pot:
+            raise ManagerError('Manager and observation must use the same starting_pot setting.')
+        if observation.get('incorrect_penalty', 1) != incorrect_penalty:
+            raise ManagerError('Manager and observation must use the same incorrect_penalty setting.')
         return (build_system_prompt(len(votes), observation["total_rounds"],
-                                    observation.get("feedback_enabled", True), allow_hold),
-                build_round_prompt(observation, allow_hold))
+                                    observation.get("feedback_enabled", True), allow_hold, starting_pot, incorrect_penalty),
+                build_round_prompt(observation, allow_hold, starting_pot, incorrect_penalty))
 
 
 class OpenAIManager(_RemoteManager):
