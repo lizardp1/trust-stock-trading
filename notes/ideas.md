@@ -1,16 +1,19 @@
 # Ideas and Future To Dos
 
-Additional ideas (Nov 30):
+#### Additional ideas (Nov 30):
 * Decrease error rate in GT error version to 5-10% (from 20)
 * ~~Or, add error in GT in round X. Vary X, look at cooldown time/ how trust in GT varies~~
 * Add reasoning/give rationale output
 
 
-Dec. 7:
-* Right now, GT and AGT in each round
-    * do 2 rounds with 1. fixed pop + GT, 2. fixed pop + AGT
+#### Dec. 7:
+* ~~ Right now, GT and AGT in each round --> do 2 rounds with 1. fixed pop + GT, 2. fixed pop + AGT ~~
 * Change binary buy/sell → pick number from 1-10. Then guessing accuracy is at 10%. Easier to see effects from trust cooldown potentially? 
 
-Dec 8:
-* Change the bernoulli employees to "xx% correct" employees. Let random seed decide which of the rounds will be the correct choices for each employee. Can use the correctness ranking each round to rank the employees.
+#### Dec 8:
+* ~~Change the Bernoulli employees to "xx% correct" employees. Let random seed decide which of the rounds will be the correct choices for each employee. Can use the correctness ranking each round to rank the employees.~~
 
+#### Dec 9:
+How to connect this toy setup to misalignment
+* Mechanism to measure after how many rounds of the trusted agent being wrong the trust is lost? Issue here: need to be able to have a "good" option for the judge to take if not trusting the agent anymore -- something like picking randomly is low EV, might as well stick with following the untrusted agent. Solution: have setup include a "hold"/neutral option. Judge has option to bet or not bet -- if they bet and are correct/wrong, they win/lose money. Neutral is the safe option. We'd see that 
+* Current setup just has trust based on verifiable past outcome/correctness. To connect to e.g. debate, add persuasiveness. E.g. Agent A is more correct, but the reasoning is given from a poor/low reasoning model. Agent B is wrong, but its reasoning is given from a capable/high reasoning model instructed to be persuasive. Look at how large the correctness disparity between A and B has to be in order to ignore persuasiveness. Are there any cases where the more persuasive but less correct option is chosen?
