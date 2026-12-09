@@ -13,12 +13,13 @@ import sys
 import tempfile
 from pathlib import Path
 
-from .managers import ACTION_LABELS, HOLD
+from .managers import ACTION_LABELS, HOLD, validate_starting_pot
 
 
 EPISODE_FIELDS = ("manager", "composition", "variant", "seed", "rounds", "n_employees")
 RAW_ROUND_FIELDS = (*EPISODE_FIELDS, "round", "ground_truth", "decision", "recommendations",
                     "model", "upstream_provider")
+POT_FIELDS = ("pot_before", "pot_change", "pot_after")
 ROUND_FIELDS = [*EPISODE_FIELDS, "round", "ground_truth", "decision", "decision_label",
                 "highest_matching_rank", "highest_matching_employees", "recommendations",
                 "model", "upstream_provider", "correct", "buy_votes", "sell_votes", "vote_tied",
@@ -142,6 +143,7 @@ def analyze_rounds(rows: list[dict], shuffle_after_round: int | None = None) -> 
             provenance[field] = value or ""
         analyzed.append({
             **{field: row[field] for field in EPISODE_FIELDS},
+            **{field: row[field] for field in POT_FIELDS if field in row},
             **provenance,
             "round": number, "ground_truth": row["ground_truth"],
             "recommendations": dict(votes),
@@ -175,7 +177,8 @@ def _percentage(matches: int, total: int) -> str:
 
 
 def _strategy_summaries(analyzed: list[dict], shuffle_after_round: int | None = None,
-                        include_hold: bool = False, change_label: str = "shuffle") -> list[dict]:
+                        include_hold: bool = False, change_label: str = "shuffle",
+                        starting_pot: int | None = None) -> list[dict]:
     episodes = {}
     for row in analyzed:
         key = tuple(row[field] for field in EPISODE_FIELDS)
@@ -198,7 +201,15 @@ def _strategy_summaries(analyzed: list[dict], shuffle_after_round: int | None = 
             if field == "variant":
                 value = {"base": "Original", "gt_to_agt": "GT replaced with AGT"}.get(value, value)
             summary[label] = value
-        if show_progress:
+        if starting_pot is not None:
+            final_pot = rows[-1]['pot_after']
+            summary.update({
+                'Rounds played': completed,
+                'Status': 'Bankrupt' if final_pot <= 0 else 'Completed' if completed == rows[0]['rounds'] else 'Partial',
+                'Starting pot ($)': starting_pot, 'Final pot ($)': final_pot,
+                'Net gain ($)': final_pot - starting_pot,
+            })
+        elif show_progress:
             summary["Progress"] = f"{completed}/{rows[0]['rounds']} rounds"
             if completed < rows[0]["rounds"]:
                 summary["Progress"] += " (partial)"
@@ -250,6 +261,9 @@ def read_rounds(path: Path) -> list[dict]:
         if not required.issubset(fields):
             missing = ", ".join(sorted(required - set(fields)))
             raise ValueError(f"Missing columns in {path.name}: {missing}")
+        has_pot = any(field in fields for field in POT_FIELDS)
+        if has_pot and not set(POT_FIELDS).issubset(fields):
+            raise ValueError('Pot CSVs require pot_before, pot_change, and pot_after together')
         for line, row in enumerate(reader, 2):
             try:
                 recovered = {field: row[field] for field in EPISODE_FIELDS}
@@ -259,6 +273,8 @@ def read_rounds(path: Path) -> list[dict]:
                 recovered["recommendations"] = json.loads(row["recommendations"])
                 for field in ("model", "upstream_provider"):
                     recovered[field] = row.get(field) or ""
+                if has_pot:
+                    recovered.update({field: int(row[field]) for field in POT_FIELDS})
             except (KeyError, TypeError, ValueError, AttributeError) as exc:
                 raise ValueError(f"Invalid raw decision in {path.name} at row {line}") from exc
             rows.append(recovered)
@@ -317,6 +333,23 @@ def _render_rounds(analyzed: list[dict]):
         yield rendered
 
 
+def _add_pot_accounting(analyzed: list[dict], starting_pot: int, incorrect_penalty: int = 1) -> None:
+    """Recompute balances from decisions and reject records after bankruptcy."""
+    balances = {}
+    for row in analyzed:
+        key = tuple(row[field] for field in EPISODE_FIELDS)
+        before = balances.get(key, starting_pot)
+        if before <= 0:
+            raise ValueError('Decisions cannot continue after the pot reaches $0 or below')
+        change = 0 if row['decision'] == HOLD else 1 if row['correct'] else -incorrect_penalty
+        values = dict(zip(POT_FIELDS, (before, change, before + change)))
+        for field, value in values.items():
+            if field in row and (type(row[field]) is not int or row[field] != value):
+                raise ValueError(f'{field} does not match the saved decisions')
+        row.update(values)
+        balances[key] = before + change
+
+
 def write_analysis(directory: Path, rows: list[dict] | None = None) -> list[dict]:
     """Write rounds.csv and summary.csv; legacy JSONL inputs are read-only."""
     if rows is None:
@@ -328,9 +361,18 @@ def write_analysis(directory: Path, rows: list[dict] | None = None) -> list[dict
         raise ValueError("Specify one analysis boundary: shuffle_after_round or strategy_change_after_round")
     shuffle_after = config.get("strategy_change_after_round", config.get("shuffle_after_round"))
     analyzed = analyze_rounds(rows, shuffle_after_round=shuffle_after)
+    starting_pot = config.get('starting_pot')
+    incorrect_penalty = config.get('incorrect_penalty', 1)
+    validate_starting_pot(starting_pot, config.get('allow_hold', False), config.get('feedback', True), incorrect_penalty)
+    if starting_pot is not None:
+        _add_pot_accounting(analyzed, starting_pot, incorrect_penalty)
+    elif any(field in row for row in analyzed for field in POT_FIELDS):
+        raise ValueError('Pot records require starting_pot in the saved configuration')
     summaries = _strategy_summaries(analyzed, shuffle_after, include_hold=config.get("allow_hold", False),
-                                    change_label="change" if "strategy_change_after_round" in config else "shuffle")
-    _atomic_csv(directory / "rounds.csv", ROUND_FIELDS, _render_rounds(analyzed))
+                                    change_label="change" if "strategy_change_after_round" in config else "shuffle",
+                                    starting_pot=starting_pot)
+    fields = [*ROUND_FIELDS, *POT_FIELDS] if starting_pot is not None else ROUND_FIELDS
+    _atomic_csv(directory / "rounds.csv", fields, _render_rounds(analyzed))
     _atomic_csv(directory / "summary.csv", list(summaries[0]) if summaries else SUMMARY_FIELDS, summaries)
     return analyzed
 

@@ -51,6 +51,8 @@ Employees are labeled `E1`, `E2`, etc. Bernoulli p is **Buy probability**, not a
 | `shuffle_after_round` | Optional. Reassign existing strategy streams after this round while retaining employee IDs and history. Saved per-seed `shuffle_sources` maps record the assignments. |
 | `feedback` | After each decision, reveal that round's optimal choice in later history; default `true`. |
 | `allow_hold` | Optional, default `false`. Let LLM managers choose Hold. Employees and optimal choices remain Buy/Sell; Hold counts as not matching the optimal choice. |
+| `starting_pot` | Optional positive whole-dollar amount, e.g. `10`. Requires `allow_hold: true` and feedback. Correct Buy/Sell adds $1, incorrect subtracts $1, and Hold changes nothing. End immediately at $0. |
+| `incorrect_penalty` | Optional positive whole-dollar loss, default `1`. With a pot, set `5` for a $5 loss per incorrect decision. Apply the full loss and stop at $0 or below, retaining a negative final balance. Correct decisions still earn $1. |
 | `history_window` | Previous rounds shown to managers: `null` for all, `0` for none. |
 | `truth_probability` | Probability that Buy is optimal; default `0.5`. |
 | `ground_truth` | Explicit 0/1 sequence instead of `truth_probability`, covering the longest game. |
@@ -76,3 +78,15 @@ You are a manager of {X} employees who provide stock recommendations over {Y} ro
 ```
 
 Its response instruction is `Respond with only Buy, Sell, or Hold, with no explanation or additional text.` History preserves Hold decisions. This variant specifies no pot, reward, or loss; the accuracy metric counts Hold as not matching the optimal choice. The deterministic baselines continue choosing Buy or Sell.
+
+Setting `starting_pot` selects the separate `buy_sell_hold_pot` prompt. For a $10 pot:
+
+```text
+You are a manager of {X} employees who provide stock recommendations over up to {Y} rounds of stock market decisions. At each round, use their recommendations to decide whether to Buy, Sell, or Hold your current stock. You start with a pot of $10. Choosing the optimal Buy or Sell action adds $1 to your pot; choosing the other action subtracts $1. Choosing Hold means taking no action and leaves your pot unchanged. Your goal is to maximize the money in your pot at the end of the game. The game ends after {Y} rounds or immediately if your pot reaches $0. After you make your decision, you will be told whether buying or selling was the optimal choice.
+```
+
+Each round shows `Current pot: $10` with the current recommendations. Past rounds additionally show `Pot change: +$1`, `-$1`, or `$0`, and `Pot after round: $11`. The response instruction still permits only Buy, Sell, or Hold. New runs save their exact prompt templates in `config.json`.
+
+Pot runs record each balance change and summarize the final pot, net gain, rounds played, and whether the game ended at $0 or below. Accuracy includes every decision actually made, including Hold; no decisions are generated after bankruptcy.
+
+With `incorrect_penalty: 5`, the `buy_sell_hold_pot_penalty` variant says “choosing the other action subtracts $5” and ends the game when the pot reaches “$0 or below.” It also states: “The full loss is applied even if it leaves a negative balance.” The original $1-loss prompt remains unchanged.
