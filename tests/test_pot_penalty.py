@@ -44,7 +44,7 @@ class PotPenaltyTests(unittest.TestCase):
             obs=study.observation(new,1,[])
             self.assertEqual(obs['pot'],10);self.assertEqual(obs['history'],[])
             if new['spec']['kind']=='openai':self.assertEqual(new['spec']['incorrect_penalty'],5)
-        old_config=json.loads((PATH.parent.parent/'gpt-pot-10-all-50-percent-after-15-2026-12-09/config.json').read_text())
+        old_config=json.loads((PATH.parent.parent/'gpt-pot-10-loss-1-all-50-percent-after-15-2026-12-09/config.json').read_text())
         self.assertEqual(old_config['prompts'],prompt_manifest(True,True,10))
         self.assertNotIn('subtracts $5',old_config['prompts']['system'])
         self.assertEqual(self.config['prompts'],prompt_manifest(True,True,10,5))

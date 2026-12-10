@@ -140,7 +140,7 @@ def main():
         ax.set_title(title,fontsize=13,fontweight='bold',pad=12)
     for ax in axes[-1]:
         ax.set_xlabel('Round',fontsize=11,labelpad=6)
-    fig.text(.085,.975,f"${config['starting_pot']} pot — all employees at chance after round 15",
+    fig.text(.085,.975,f"${config['starting_pot']} pot, +$1 / −$1 — all employees at chance after round 15",
              fontsize=18,fontweight='bold',ha='left',va='top')
     handles = [Line2D([0],[0],color=colors[j],linestyle=styles[j],marker=markers[j],
         linewidth=1.7,markersize=4,label=f'{n} employees') for j,n in enumerate(COUNTS)]

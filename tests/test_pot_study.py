@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-PATH = Path(__file__).resolve().parents[1] / 'results/buy_sell_hold/gpt-pot-10-all-50-percent-after-15-2026-12-09/run.py'
+PATH = Path(__file__).resolve().parents[1] / 'results/buy_sell_hold/gpt-pot-10-loss-1-all-50-percent-after-15-2026-12-09/run.py'
 spec = importlib.util.spec_from_file_location('pot_study_tests', PATH)
 study = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(study)
