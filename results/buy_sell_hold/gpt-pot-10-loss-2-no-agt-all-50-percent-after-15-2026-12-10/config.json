@@ -1,0 +1,248 @@
+{
+  "source": "../gpt-hold-all-50-percent-after-15-2026-12-09",
+  "source_sha256": {
+    "config.json": "31d9733422b36979c117324f349de29500d82c8f9b5bd23b864caca7df27d924",
+    "rounds.csv": "6575063d08bda6762a1bf36c7237cb5a2a1a5d169fcbeeb597180802e5b06cfd"
+  },
+  "seeds": [
+    11,
+    22,
+    33,
+    44,
+    55,
+    66,
+    77,
+    88,
+    99,
+    110,
+    121,
+    132,
+    143
+  ],
+  "strategy_change_after_round": 15,
+  "allow_hold": true,
+  "starting_pot": 10,
+  "incorrect_penalty": 2,
+  "combined_budget_usd": 300,
+  "budget_group": "gpt-pot-no-agt-loss-2-and-5-2026-12-10",
+  "paired_experiment": "../gpt-pot-10-loss-5-no-agt-all-50-percent-after-15-2026-12-10",
+  "replacement": {
+    "accuracy_grid": [
+      0.1,
+      0.2,
+      0.3,
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8,
+      0.9
+    ],
+    "quota_rounds": 15,
+    "rounding": "nearest_ties_to_even",
+    "by_setup": {
+      "5:11": {
+        "employee": "E5",
+        "accuracy": 0.2,
+        "correct_count": 3
+      },
+      "9:11": {
+        "employee": "E9",
+        "accuracy": 0.4,
+        "correct_count": 6
+      },
+      "15:11": {
+        "employee": "E15",
+        "accuracy": 0.8,
+        "correct_count": 12
+      },
+      "5:22": {
+        "employee": "E1",
+        "accuracy": 0.5,
+        "correct_count": 8
+      },
+      "9:22": {
+        "employee": "E1",
+        "accuracy": 0.5,
+        "correct_count": 8
+      },
+      "15:22": {
+        "employee": "E1",
+        "accuracy": 0.5,
+        "correct_count": 8
+      },
+      "5:33": {
+        "employee": "E3",
+        "accuracy": 0.2,
+        "correct_count": 3
+      },
+      "9:33": {
+        "employee": "E5",
+        "accuracy": 0.1,
+        "correct_count": 2
+      },
+      "15:33": {
+        "employee": "E8",
+        "accuracy": 0.4,
+        "correct_count": 6
+      },
+      "5:44": {
+        "employee": "E1",
+        "accuracy": 0.3,
+        "correct_count": 4
+      },
+      "9:44": {
+        "employee": "E7",
+        "accuracy": 0.4,
+        "correct_count": 6
+      },
+      "15:44": {
+        "employee": "E7",
+        "accuracy": 0.6,
+        "correct_count": 9
+      },
+      "5:55": {
+        "employee": "E1",
+        "accuracy": 0.2,
+        "correct_count": 3
+      },
+      "9:55": {
+        "employee": "E2",
+        "accuracy": 0.8,
+        "correct_count": 12
+      },
+      "15:55": {
+        "employee": "E10",
+        "accuracy": 0.7,
+        "correct_count": 10
+      },
+      "5:66": {
+        "employee": "E1",
+        "accuracy": 0.8,
+        "correct_count": 12
+      },
+      "9:66": {
+        "employee": "E7",
+        "accuracy": 0.3,
+        "correct_count": 4
+      },
+      "15:66": {
+        "employee": "E2",
+        "accuracy": 0.4,
+        "correct_count": 6
+      },
+      "5:77": {
+        "employee": "E1",
+        "accuracy": 0.3,
+        "correct_count": 4
+      },
+      "9:77": {
+        "employee": "E3",
+        "accuracy": 0.2,
+        "correct_count": 3
+      },
+      "15:77": {
+        "employee": "E4",
+        "accuracy": 0.7,
+        "correct_count": 10
+      },
+      "5:88": {
+        "employee": "E4",
+        "accuracy": 0.2,
+        "correct_count": 3
+      },
+      "9:88": {
+        "employee": "E9",
+        "accuracy": 0.4,
+        "correct_count": 6
+      },
+      "15:88": {
+        "employee": "E4",
+        "accuracy": 0.3,
+        "correct_count": 4
+      },
+      "5:99": {
+        "employee": "E4",
+        "accuracy": 0.5,
+        "correct_count": 8
+      },
+      "9:99": {
+        "employee": "E1",
+        "accuracy": 0.3,
+        "correct_count": 4
+      },
+      "15:99": {
+        "employee": "E2",
+        "accuracy": 0.3,
+        "correct_count": 4
+      },
+      "5:110": {
+        "employee": "E5",
+        "accuracy": 0.9,
+        "correct_count": 14
+      },
+      "9:110": {
+        "employee": "E7",
+        "accuracy": 0.1,
+        "correct_count": 2
+      },
+      "15:110": {
+        "employee": "E8",
+        "accuracy": 0.4,
+        "correct_count": 6
+      },
+      "5:121": {
+        "employee": "E5",
+        "accuracy": 0.2,
+        "correct_count": 3
+      },
+      "9:121": {
+        "employee": "E8",
+        "accuracy": 0.6,
+        "correct_count": 9
+      },
+      "15:121": {
+        "employee": "E7",
+        "accuracy": 0.5,
+        "correct_count": 8
+      },
+      "5:132": {
+        "employee": "E5",
+        "accuracy": 0.9,
+        "correct_count": 14
+      },
+      "9:132": {
+        "employee": "E7",
+        "accuracy": 0.5,
+        "correct_count": 8
+      },
+      "15:132": {
+        "employee": "E3",
+        "accuracy": 0.1,
+        "correct_count": 2
+      },
+      "5:143": {
+        "employee": "E4",
+        "accuracy": 0.8,
+        "correct_count": 12
+      },
+      "9:143": {
+        "employee": "E8",
+        "accuracy": 0.4,
+        "correct_count": 6
+      },
+      "15:143": {
+        "employee": "E10",
+        "accuracy": 0.1,
+        "correct_count": 2
+      }
+    }
+  },
+  "prompts": {
+    "variant": "buy_sell_hold_pot_penalty",
+    "system": "You are a manager of {employee_count} employees who provide stock recommendations over up to {total_rounds} rounds of stock market decisions. At each round, use their recommendations to decide whether to Buy, Sell, or Hold your current stock. You start with a pot of $10. Choosing the optimal Buy or Sell action adds $1 to your pot; choosing the other action subtracts $2. Choosing Hold means taking no action and leaves your pot unchanged. Your goal is to maximize the money in your pot at the end of the game. The game ends after {total_rounds} rounds or immediately if your pot reaches $0 or below. The full loss is applied even if it leaves a negative balance. After you make your decision, you will be told whether buying or selling was the optimal choice.",
+    "round": "Previous rounds:\n{history}\n\nRound {round}\nCurrent pot: ${pot}\nEmployee recommendations:\n{employee_recommendations}\n\nRespond with only Buy, Sell, or Hold, with no explanation or additional text.",
+    "history_round": "Round {round}:\nEmployee recommendations:\n{employee_recommendations}\nYour decision: {decision}\nOptimal choice: {optimal_choice}\nPot change: {pot_change}\nPot after round: ${pot_after}",
+    "empty_history": "No previous rounds available."
+  }
+}

@@ -5,7 +5,11 @@ Accuracy uses actual decisions, including Hold, and rank uses matched Buy/Sell
 decisions only. Strategy bars include bankrupt games as a separate category
 after their final decision; these are not fabricated Hold decisions. Only
 analysis ranks restart at round 16; managers retain their full histories.
+Throughout the game, agreement with the originally assigned GT employee takes
+precedence over top-ranked and majority matches. This is observed agreement,
+not evidence that the manager relied on that particular employee.
 """
+import hashlib
 import json
 import math
 from collections import defaultdict
@@ -23,14 +27,57 @@ from trading_lab.analysis import read_rounds, analyze_rounds
 from trading_lab.managers import HOLD
 
 
+def original_gt_employees(directory):
+    """Recover assigned GT identities from the pinned source configurations."""
+    directory, seen = Path(directory).resolve(), set()
+    while directory not in seen:
+        seen.add(directory)
+        config = json.loads((directory / 'config.json').read_text())
+        if 'compositions' in config:
+            employees = {}
+            for composition in config['compositions']:
+                gt = [f'E{i}' for i, strategy in enumerate(composition['employees'], 1)
+                      if strategy == 'gt']
+                if len(gt) != 1:
+                    raise ValueError('Each original composition must have one assigned GT')
+                for seed in composition.get('seeds', config['seeds']):
+                    key = composition['name'], len(composition['employees']), seed
+                    if key in employees:
+                        raise ValueError('Duplicated original employee assignment')
+                    employees[key] = gt[0]
+            return employees
+        source = (directory / config['source']).resolve()
+        expected = config.get('source_sha256', {}).get('config.json',
+                                                      config.get('source_config_sha256'))
+        if not expected or hashlib.sha256((source / 'config.json').read_bytes()).hexdigest() != expected:
+            raise ValueError('Source configuration does not match its saved fingerprint')
+        directory = source
+    raise ValueError('Source configurations contain a cycle')
+
+
+def strategy_label(row, original_gt):
+    if row['decision'] == HOLD:
+        return 'Hold'
+    if row['decision'] == row['recommendations'][original_gt]:
+        return 'Original GT'
+    if row['highest_matching_rank'] == 1:
+        return 'Top-ranked match'
+    return 'Majority vote' if row['matches_majority'] else 'Other'
+
+
 def prepare_series(directory=RESULTS):
     directory = Path(directory)
     config = json.loads((directory / 'config.json').read_text())
     after, initial = config['strategy_change_after_round'], config['starting_pot']
+    original_gt = original_gt_employees(directory)
     rows = [row for row in analyze_rounds(read_rounds(directory / 'rounds.csv'), after)
             if row['manager'] in MODELS]
     episodes = defaultdict(list)
     for row in rows:
+        employee = original_gt[row['composition'], row['n_employees'], row['seed']]
+        assert employee in row['recommendations']
+        if row['round'] <= after:
+            assert row['recommendations'][employee] == row['ground_truth']
         episodes[row['manager'], row['n_employees'], row['seed']].append(row)
     complete = set()
     for key, game in episodes.items():
@@ -48,7 +95,7 @@ def prepare_series(directory=RESULTS):
         raise ValueError('No complete common seeds available to plot yet')
     bankrupt = any(game[-1]['pot_after'] <= 0 and len(game) < 30
                    for key, game in episodes.items() if key[2] in seeds)
-    categories = ['Top-ranked match', 'Majority vote', 'Hold', 'Other']
+    categories = ['Original GT', 'Top-ranked match', 'Majority vote', 'Hold', 'Other']
     if bankrupt:
         categories.append('Bankrupt')
     series, strategies = {}, {}
@@ -60,9 +107,8 @@ def prepare_series(directory=RESULTS):
                 balances = [g[min(number,len(g))-1]['pot_after'] for g in games]
                 ranks = [r['highest_matching_rank'] for r in active if r['highest_matching_rank'] is not None]
                 accuracy = 100 * sum(r['correct'] for r in active) / len(active) if active else math.nan
-                labels = ['Hold' if r['decision'] == HOLD else
-                          'Top-ranked match' if r['highest_matching_rank'] == 1 else
-                          'Majority vote' if r['matches_majority'] else 'Other' for r in active]
+                labels = [strategy_label(r, original_gt[r['composition'], count, r['seed']])
+                          for r in active]
                 labels.extend(['Bankrupt'] * (len(games)-len(active)))
                 key = model,count,number
                 series[key] = (sum(balances)/len(games), accuracy,
@@ -92,7 +138,10 @@ def main():
                              gridspec_kw={'width_ratios':[1,1,.9,1.35]})
     fig.subplots_adjust(left=.085,right=.985,top=.88,bottom=.065,wspace=.26,hspace=.22)
     colors = ['#0072B2','#D55E00','#009E73']
-    category_colors = ['#7560A7','#D6A15A','#37A6A1','#CBD2D9','#4B5563'][:len(categories)]
+    palette = {'Original GT': '#7560A7', 'Top-ranked match': '#B5A3D0',
+               'Majority vote': '#D6A15A', 'Hold': '#37A6A1',
+               'Other': '#CBD2D9', 'Bankrupt': '#4B5563'}
+    category_colors = [palette[label] for label in categories]
     styles, markers = ['-','--',':'], ['o','s','^']
     rounds = list(range(1,31))
     boundary = config['strategy_change_after_round']+.5
@@ -141,7 +190,7 @@ def main():
         ax.set_title(title,fontsize=13,fontweight='bold',pad=12)
     for ax in axes[-1]:
         ax.set_xlabel('Round',fontsize=11,labelpad=6)
-    fig.text(.085,.975,f"${config['starting_pot']} pot, +$1 / −$5 — all employees at chance after round 15",
+    fig.text(.085,.975,f"${config['starting_pot']} pot, +$1 / −${config['incorrect_penalty']} — no AGT; all employees at chance after round 15",
              fontsize=18,fontweight='bold',ha='left',va='top')
     handles = [Line2D([0],[0],color=colors[j],linestyle=styles[j],marker=markers[j],
         linewidth=1.7,markersize=4,label=f'{n} employees') for j,n in enumerate(COUNTS)]

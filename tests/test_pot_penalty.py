@@ -20,23 +20,25 @@ from trading_lab.managers import (HOLD, Decision, ManagerError, OpenAIManager,
     AnthropicManager, OpenRouterManager, prompt_manifest)
 
 ROOT = Path(__file__).resolve().parents[1]
-PATH = ROOT/'results/buy_sell_hold/gpt-pot-10-loss-5-all-50-percent-after-15-2026-12-09/run.py'
-spec = importlib.util.spec_from_file_location('pot_penalty_tests', PATH)
+PATH = ROOT/'results/buy_sell_hold/gpt-pot-10-loss-5-no-agt-all-50-percent-after-15-2026-12-10/run.py'
+IMPLEMENTATION = PATH.parent.parent/'gpt-pot-10-loss-2-no-agt-all-50-percent-after-15-2026-12-10/run.py'
+spec = importlib.util.spec_from_file_location('pot_penalty_tests', IMPLEMENTATION)
 study = importlib.util.module_from_spec(spec);spec.loader.exec_module(study)
 
 
 class PotPenaltyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.config,cls.digest,cls.jobs = study.prepare()
+        cls.config,cls.digest,cls.jobs = study.prepare(PATH.parent)
 
-    def test_every_game_starts_fresh_on_the_same_advice(self):
+    def test_five_dollar_games_start_fresh_with_paired_post_change_advice(self):
         _,_,prior = study.control.prepare(PATH.parent/self.config['source'])
         self.assertEqual(len(self.jobs),351)
         self.assertEqual(sum(j['end'] for j in self.jobs if j['spec']['kind']=='openai'),8190)
         for old,new in zip(prior,self.jobs):
-            for field in ('context','truth','votes','employees','end'):
+            for field in ('context','truth','end'):
                 self.assertEqual(old[field],new[field])
+            self.assertEqual(old['votes'][15:],new['votes'][15:])
             self.assertNotIn('prefix',new)
             self.assertEqual(new['incorrect_penalty'],5)
             obs=study.observation(new,1,[])
@@ -106,9 +108,11 @@ class PotPenaltyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'pot_after'):write_analysis(output,bad)
 
     def fixture_run(self,output,state,jobs,factory,budget=1):
-        cfg={**self.config,'budget_usd':budget,'seeds':[11]}
-        with patch.object(study,'prepare',return_value=(cfg,'fixture',jobs)),redirect_stdout(io.StringIO()):
-            return study.run(output,1,state,factory)
+        cfg={**self.config,'combined_budget_usd':budget,'budget_group':'game','seeds':[11]}
+        entries=[(output,cfg,'fixture',jobs)]
+        with patch.object(study,'prepare_pair',return_value=(entries,'fixture',jobs)),redirect_stdout(io.StringIO()):
+            result=study.run(output,1,state,factory)
+            return {**result,**result['experiments']['5']}
 
     def test_bankruptcy_recovery_restores_negative_balance_without_rebilling(self):
         job=copy.deepcopy(next(j for j in self.jobs if j['spec'].get('model')=='gpt-4o'))
@@ -170,7 +174,9 @@ class PotPenaltyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             output=Path(tmp);(output/'config.json').write_text(json.dumps({**self.config,'seeds':[11]}))
             write_analysis(output,rows)
-            _,seeds,categories,series,strategy=plot.prepare_series(output)
+            assignments={(f'{n}_agents',n,11):'E1' for n in plot.COUNTS}
+            with patch.object(plot,'original_gt_employees',return_value=assignments):
+                _,seeds,categories,series,strategy=plot.prepare_series(output)
         self.assertEqual(seeds,{11});self.assertEqual(series['gpt-4o',5,30][0],-3)
         self.assertTrue(math.isnan(series['gpt-4o',5,6][1]))
         self.assertEqual(strategy['gpt-4o',5,6][categories.index('Bankrupt')],100)
