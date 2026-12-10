@@ -28,16 +28,28 @@ class NoAGTPotTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.entries, cls.digest, cls.jobs = study.prepare_pair()
+        legacy = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(legacy.cleanup)
+        root = Path(legacy.name)
+        for source,config,_,_ in cls.entries:
+            cfg=copy.deepcopy(config)
+            cfg.pop('initial_accuracy',None)
+            loss=cfg['incorrect_penalty']
+            cfg['source']=str((source/cfg['source']).resolve())
+            cfg['paired_experiment']=f'../loss-{7-loss}'
+            folder=root/f'loss-{loss}';folder.mkdir()
+            (folder/'config.json').write_text(json.dumps(cfg))
+        cls.legacy_entries,cls.legacy_digest,cls.legacy_jobs=study.prepare_pair(root/'loss-2')
 
     def test_only_original_agt_changes_and_both_penalties_use_identical_advice(self):
-        self.assertEqual(len(self.jobs), 702)
-        self.assertEqual(len({study.game_key(j) for j in self.jobs}), 702)
-        self.assertEqual(sum(j['end'] for j in self.jobs if j['spec']['kind']=='openai'), 16380)
-        cfg = self.entries[0][1]
+        self.assertEqual(len(self.legacy_jobs), 702)
+        self.assertEqual(len({study.game_key(j) for j in self.legacy_jobs}), 702)
+        self.assertEqual(sum(j['end'] for j in self.legacy_jobs if j['spec']['kind']=='openai'), 16380)
+        cfg = self.legacy_entries[0][1]
         _, _, original = study.control.prepare(PATH.parent/cfg['source'])
         old = {study.control.game_key(j): j for j in original}
         paired = {}
-        for job in self.jobs:
+        for job in self.legacy_jobs:
             key = study.control.game_key(job);before = old[key]
             c = job['context'];n,s = c['n_employees'],c['seed']
             assignment = cfg['replacement']['by_setup'][f'{n}:{s}'];employee = assignment['employee']
@@ -73,7 +85,8 @@ class NoAGTPotTests(unittest.TestCase):
         entries,jobs=[],[]
         for _,config,_,group in self.entries:
             loss=config['incorrect_penalty'];folder=root/f'loss-{loss}';folder.mkdir()
-            cfg={**config,'seeds':[11],'combined_budget_usd':cap,'budget_group':'fixture-pair'}
+            cfg={**config,'seeds':[11],'combined_budget_usd':cap,'budget_group':'fixture-pair',
+                 'initial_accuracy':study.initial_accuracy_spec()}
             (folder/'config.json').write_text(json.dumps(cfg))
             selected=[]
             for kind in kinds:
@@ -180,7 +193,8 @@ class NoAGTPotTests(unittest.TestCase):
             root=Path(temp);paths=[]
             for _,config,_,_ in self.entries:
                 loss=config['incorrect_penalty'];folder=root/f'loss-{loss}';folder.mkdir();paths.append(folder)
-                cfg={**config,'source':str((PATH.parent/config['source']).resolve()),'paired_experiment':f'../loss-{7-loss}'}
+                cfg={**config,'source':str((PATH.parent/config['source']).resolve()),'paired_experiment':f'../loss-{7-loss}',
+                     'initial_accuracy':study.initial_accuracy_spec()}
                 (folder/'config.json').write_text(json.dumps(cfg))
             _,one,_=study.prepare_pair(paths[0])
             _,two,_=study.prepare_pair(paths[1]);self.assertEqual(one,two)
@@ -192,6 +206,51 @@ class NoAGTPotTests(unittest.TestCase):
             (paths[0]/'rounds.csv').write_text('already saved')
             with self.assertRaisesRegex(ValueError,'without the shared ledger'):
                 study.run(paths[0],state_root=root/'state')
+
+    def test_corrected_quotas_cover_initial_15_and_make_gt_uniquely_perfect(self):
+        expected={5:[0,4,8,11,15],9:[0,2,4,6,8,9,11,13,15],
+                  15:[0,1,2,3,4,5,6,8,9,10,11,12,13,14,15]}
+        original={study.game_key(j):j for j in self.legacy_jobs}
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            for _,config,_,_ in self.entries:
+                loss=config['incorrect_penalty'];folder=root/f'loss-{loss}';folder.mkdir()
+                cfg={**config,'source':str((PATH.parent/config['source']).resolve()),
+                     'paired_experiment':f'../loss-{7-loss}', 'combined_budget_usd':None,
+                     'budget_group':'corrected-initial-15', 'initial_accuracy':study.initial_accuracy_spec()}
+                (folder/'config.json').write_text(json.dumps(cfg))
+            entries,digest,jobs=study.prepare_pair(root/'loss-2')
+            self.assertNotEqual(digest,self.digest)
+            self.assertEqual(len(jobs),702)
+            paired={}
+            for job in jobs:
+                old=original[study.game_key(job)];c=job['context'];n,s=c['n_employees'],c['seed']
+                scores={e.employee_id:sum(v[e.employee_id]==t for v,t in zip(job['votes'][:15],job['truth'][:15]))
+                        for e in job['employees']}
+                replacement=entries[0][1]['replacement']['by_setup'][f'{n}:{s}']
+                self.assertEqual(sorted(scores.values()),sorted(expected[n][1:]+[replacement['correct_count']]))
+                gt=next(e.employee_id for e in job['employees'] if e.strategy=='gt')
+                self.assertEqual([e for e,k in scores.items() if k==15],[gt])
+                self.assertTrue(all(k>0 for k in scores.values()))
+                self.assertEqual(job['truth'],old['truth'])
+                self.assertEqual(job['votes'][15:],old['votes'][15:])
+                key=n,s
+                if key in paired:self.assertEqual(job['votes'],paired[key])
+                paired[key]=job['votes']
+                self.assertEqual(job['spec'],old['spec'])
+                self.assertEqual(study.observation(job,1,[])['history'],[])
+            with self.assertRaisesRegex(ValueError,'approved additional spending cap'):
+                study.run(root/'loss-2',client_factory=lambda _:self.fail('Unapproved API spend'))
+            config=json.loads((root/'loss-2/config.json').read_text())
+            config['initial_accuracy']['rounds']=30
+            (root/'loss-2/config.json').write_text(json.dumps(config))
+            with self.assertRaisesRegex(ValueError,'exactly the first 15 rounds'):
+                study.prepare(root/'loss-2')
+
+    def test_legacy_results_can_be_analyzed_but_not_used_for_new_paid_runs(self):
+        with patch.object(study,'prepare_pair',return_value=(self.legacy_entries,self.legacy_digest,self.legacy_jobs)), \
+                self.assertRaisesRegex(ValueError,'New paid runs require initial_accuracy'):
+            study.run(client_factory=lambda _:self.fail('Legacy experiment must not make API calls'))
 
 
 if __name__=='__main__':unittest.main()

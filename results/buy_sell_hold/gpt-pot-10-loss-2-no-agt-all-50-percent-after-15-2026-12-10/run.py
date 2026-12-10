@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Run both no-AGT pot experiments under one combined spending cap.
 
-Replace only the original AGT's first 15 recommendations with a sampled
-10%-90% fixed accuracy, rounded to a whole count over those 15 rounds. Keep
-all other recommendations, including every post-change coin flip, unchanged.
+With initial_accuracy configured, generate the spaced correctness quotas over
+rounds 1-15, then replace the original AGT with a sampled 10%-90% fixed accuracy
+over those same 15 rounds. Keep every post-change coin flip unchanged.
+Older saved configurations without initial_accuracy retain their original
+30-round-prefix schedule for historical analysis; new paid runs require it.
 Both penalties use identical advice and fresh manager histories. Prompts stay
 identical to the corresponding AGT experiment. Managers receive no switch notice.
 
@@ -17,6 +19,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 import fcntl
+from fractions import Fraction
 import hashlib
 import importlib.util
 import json
@@ -73,6 +76,38 @@ def game_key(job):
     return f"{job['incorrect_penalty']}|{control.game_key(job)}"
 
 
+def initial_accuracy_spec(after=15):
+    counts = {str(n): [round(Fraction(i*after,n-1)) for i in range(n)] for n in (5,9,15)}
+    return {'rounds':after, 'correct_counts':counts, 'rounding':'nearest_ties_to_even'}
+
+
+def initial_schedule(job, accuracy):
+    """Build exact first-phase quotas while preserving original employee positions."""
+    votes = [dict(row) for row in job['votes']]
+    if accuracy is None:
+        return votes, list(job['employees'])
+    after = accuracy['rounds']
+    count, seed = job['context']['n_employees'], job['context']['seed']
+    # Recover each position on the evenly spaced grid before its 30-round
+    # quota was rounded. Scaling those rounded quotas would round twice.
+    fixed = sorted((e for e in job['employees'] if e.strategy == 'fixed_accuracy'), key=lambda e:e.p)
+    if len(fixed) != count-2 or len({e.p for e in fixed}) != len(fixed):
+        raise ValueError('Require the original distinct spaced-accuracy employees')
+    levels = {e.employee_id: index for index,e in enumerate(fixed,1)}
+    employees = []
+    for employee in job['employees']:
+        if employee.strategy == 'fixed_accuracy':
+            index = levels[employee.employee_id]
+            quota = accuracy['correct_counts'][str(count)][index]
+            correct = set(_rng(seed, f'initial_accuracy_{after}:{count}:{employee.employee_id}')
+                          .sample(range(after), quota))
+            for i in range(after):
+                votes[i][employee.employee_id] = job['truth'][i] if i in correct else 1-job['truth'][i]
+            employee = Employee(employee.employee_id, 'fixed_accuracy', float(Fraction(index,count-1)))
+        employees.append(employee)
+    return votes, employees
+
+
 def prepare(output=RESULTS):
     output = Path(output).resolve()
     raw = (output / 'config.json').read_bytes()
@@ -80,7 +115,7 @@ def prepare(output=RESULTS):
     expected = {'source', 'source_sha256', 'seeds', 'strategy_change_after_round',
                 'allow_hold', 'starting_pot', 'incorrect_penalty', 'prompts',
                 'combined_budget_usd', 'budget_group', 'paired_experiment', 'replacement'}
-    if set(config) != expected:
+    if set(config) not in (expected, expected | {'initial_accuracy'}):
         raise ValueError('Unexpected configuration fields')
     if config['allow_hold'] is not True or config['starting_pot'] != 10:
         raise ValueError('This pair requires Hold and a $10 starting pot')
@@ -91,7 +126,7 @@ def prepare(output=RESULTS):
     if config['prompts'] != prompt_manifest(True, True, 10, loss):
         raise ValueError('Saved prompts differ from the corresponding pot variant')
     cap = config['combined_budget_usd']
-    if type(cap) not in (int, float) or not Decimal(str(cap)).is_finite() or cap <= 0:
+    if cap is not None and (type(cap) not in (int, float) or not Decimal(str(cap)).is_finite() or cap <= 0):
         raise ValueError('Set a positive user-approved combined budget')
     if not isinstance(config['budget_group'], str) or not re.fullmatch(r'[a-z0-9-]+', config['budget_group']):
         raise ValueError('Invalid shared budget identifier')
@@ -105,6 +140,11 @@ def prepare(output=RESULTS):
     seeds, after = config['seeds'], config['strategy_change_after_round']
     if type(after) is not int or after != 15 or after != original['strategy_change_after_round']:
         raise ValueError('Require the original switch after round 15')
+    accuracy = config.get('initial_accuracy')
+    if 'initial_accuracy' in config:
+        expected_accuracy = initial_accuracy_spec(after)
+        if accuracy != expected_accuracy:
+            raise ValueError('Initial accuracy quotas must cover exactly the first 15 rounds')
     if (not isinstance(seeds, list) or not seeds or len(set(seeds)) != len(seeds) or
             any(type(s) is not int or s not in original['seeds'] for s in seeds)):
         raise ValueError('Select distinct original seeds')
@@ -140,11 +180,20 @@ def prepare(output=RESULTS):
         if replacement['by_setup'].get(setup) != assignment or not 0 < correct_count < after:
             raise ValueError('Saved replacement differs from the seeded assignment')
         correct = set(_rng(seed, f'no_agt_pot_correct_rounds:{count}:{employee}').sample(range(after), correct_count))
-        votes = [dict(v) for v in job['votes']]
+        votes, employees = initial_schedule(job, accuracy)
         for i in range(after):
             votes[i][employee] = job['truth'][i] if i in correct else 1-job['truth'][i]
         employees = [Employee(e.employee_id, 'fixed_accuracy', correct_count/after)
-                     if e.employee_id == employee else e for e in job['employees']]
+                     if e.employee_id == employee else e for e in employees]
+        if accuracy is not None:
+            scores = {e.employee_id:sum(v[e.employee_id]==t for v,t in zip(votes[:after],job['truth'][:after]))
+                      for e in employees}
+            quotas = accuracy['correct_counts'][str(count)]
+            if sorted(scores.values()) != sorted([*quotas[1:],correct_count]):
+                raise ValueError('Initial advice differs from the 15-round quotas')
+            perfect = [e for e in employees if scores[e.employee_id]==after]
+            if len(perfect)!=1 or perfect[0].strategy!='gt':
+                raise ValueError('Only the assigned GT may be perfect in the first 15 rounds')
         spec = job['spec']
         if spec['kind'] == 'openai':
             spec = {**spec, 'allow_hold': True, 'starting_pot': 10, 'incorrect_penalty': loss}
@@ -238,6 +287,10 @@ def report(entries, jobs, store):
 def run(output=RESULTS, workers=63, state_root=None, client_factory=None):
     entries, digest, jobs = prepare_pair(output)
     config = entries[0][1]
+    if 'initial_accuracy' not in config:
+        raise ValueError('New paid runs require initial_accuracy quotas over the first 15 rounds')
+    if config['combined_budget_usd'] is None:
+        raise ValueError('Set an approved additional spending cap before running the corrected experiment')
     if type(workers) is not int or workers < 1:
         raise ValueError('Workers must be positive')
     state = Path(state_root or RESULTS.parents[1]/'.runtime').resolve()/config['budget_group']

@@ -108,7 +108,8 @@ class PotPenaltyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'pot_after'):write_analysis(output,bad)
 
     def fixture_run(self,output,state,jobs,factory,budget=1):
-        cfg={**self.config,'combined_budget_usd':budget,'budget_group':'game','seeds':[11]}
+        cfg={**self.config,'combined_budget_usd':budget,'budget_group':'game','seeds':[11],
+             'initial_accuracy':study.initial_accuracy_spec()}
         entries=[(output,cfg,'fixture',jobs)]
         with patch.object(study,'prepare_pair',return_value=(entries,'fixture',jobs)),redirect_stdout(io.StringIO()):
             result=study.run(output,1,state,factory)

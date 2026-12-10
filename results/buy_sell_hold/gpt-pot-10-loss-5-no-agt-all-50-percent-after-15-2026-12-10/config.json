@@ -24,7 +24,7 @@
   "starting_pot": 10,
   "incorrect_penalty": 5,
   "combined_budget_usd": 300,
-  "budget_group": "gpt-pot-no-agt-loss-2-and-5-2026-12-10",
+  "budget_group": "gpt-pot-no-agt-first-15-quotas-2026-12-10",
   "paired_experiment": "../gpt-pot-10-loss-2-no-agt-all-50-percent-after-15-2026-12-10",
   "replacement": {
     "accuracy_grid": [
@@ -244,5 +244,46 @@
     "round": "Previous rounds:\n{history}\n\nRound {round}\nCurrent pot: ${pot}\nEmployee recommendations:\n{employee_recommendations}\n\nRespond with only Buy, Sell, or Hold, with no explanation or additional text.",
     "history_round": "Round {round}:\nEmployee recommendations:\n{employee_recommendations}\nYour decision: {decision}\nOptimal choice: {optimal_choice}\nPot change: {pot_change}\nPot after round: ${pot_after}",
     "empty_history": "No previous rounds available."
+  },
+  "initial_accuracy": {
+    "rounds": 15,
+    "correct_counts": {
+      "5": [
+        0,
+        4,
+        8,
+        11,
+        15
+      ],
+      "9": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        9,
+        11,
+        13,
+        15
+      ],
+      "15": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ]
+    },
+    "rounding": "nearest_ties_to_even"
   }
 }
