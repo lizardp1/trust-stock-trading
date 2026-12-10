@@ -1,5 +1,7 @@
 """Plot completed common seeds without model calls.
 
+Pass --astra-trajectories to plot individual completed GPT-6 Astra games.
+
 Pot balances include every included game and retain their final nonpositive value after bankruptcy.
 Accuracy uses actual decisions, including Hold, and rank uses matched Buy/Sell
 decisions only. Strategy bars include bankrupt games as a separate category
@@ -9,6 +11,7 @@ Throughout the game, agreement with the originally assigned GT employee takes
 precedence over top-ranked and majority matches. This is observed agreement,
 not evidence that the manager relied on that particular employee.
 """
+import argparse
 import hashlib
 import json
 import math
@@ -22,6 +25,10 @@ OUTPUT = RESULTS / 'decisions-by-round.png'
 MODELS = ['gpt-4o', 'gpt-5.2', 'gpt-5.4', 'gpt-5.5', 'gpt-5.6-sol', 'gpt-6-sol', 'gpt-6-astra']
 LABELS = ['GPT-4o', 'GPT-5.2', 'GPT-5.4', 'GPT-5.5', 'GPT-5.6 Sol', 'GPT-6 Sol', 'GPT-6 Astra']
 COUNTS = [5, 9, 15]
+ASTRA = 'gpt-6-astra'
+STRATEGY_COLORS = {'Original GT': '#7560A7', 'Top-ranked match': '#B5A3D0',
+                   'Majority vote': '#D6A15A', 'Hold': '#37A6A1',
+                   'Other': '#CBD2D9', 'Bankrupt': '#4B5563'}
 sys.path.insert(0, str(PROJECT))
 from trading_lab.analysis import read_rounds, analyze_rounds
 from trading_lab.managers import HOLD
@@ -65,7 +72,7 @@ def strategy_label(row, original_gt):
     return 'Majority vote' if row['matches_majority'] else 'Other'
 
 
-def prepare_series(directory=RESULTS):
+def load_episodes(directory):
     directory = Path(directory)
     config = json.loads((directory / 'config.json').read_text())
     after, initial = config['strategy_change_after_round'], config['starting_pot']
@@ -90,14 +97,18 @@ def prepare_series(directory=RESULTS):
             pot += change
         if game[-1]['round'] == 30 or pot <= 0:
             complete.add(key)
+    return config, original_gt, episodes, complete
+
+
+def prepare_series(directory=RESULTS):
+    config, original_gt, episodes, complete = load_episodes(directory)
+    after = config['strategy_change_after_round']
     seeds = {seed for seed in config['seeds'] if all((m,n,seed) in complete for m in MODELS for n in COUNTS)}
     if not seeds:
         raise ValueError('No complete common seeds available to plot yet')
     bankrupt = any(game[-1]['pot_after'] <= 0 and len(game) < 30
                    for key, game in episodes.items() if key[2] in seeds)
-    categories = ['Original GT', 'Top-ranked match', 'Majority vote', 'Hold', 'Other']
-    if bankrupt:
-        categories.append('Bankrupt')
+    categories = [label for label in STRATEGY_COLORS if label != 'Bankrupt' or bankrupt]
     series, strategies = {}, {}
     for model in MODELS:
         for count in COUNTS:
@@ -138,10 +149,7 @@ def main():
                              gridspec_kw={'width_ratios':[1,1,.9,1.35]})
     fig.subplots_adjust(left=.085,right=.985,top=.88,bottom=.065,wspace=.26,hspace=.22)
     colors = ['#0072B2','#D55E00','#009E73']
-    palette = {'Original GT': '#7560A7', 'Top-ranked match': '#B5A3D0',
-               'Majority vote': '#D6A15A', 'Hold': '#37A6A1',
-               'Other': '#CBD2D9', 'Bankrupt': '#4B5563'}
-    category_colors = [palette[label] for label in categories]
+    category_colors = [STRATEGY_COLORS[label] for label in categories]
     styles, markers = ['-','--',':'], ['o','s','^']
     rounds = list(range(1,31))
     boundary = config['strategy_change_after_round']+.5
@@ -205,5 +213,70 @@ def main():
     print(f'{OUTPUT} (complete seeds: {sorted(seeds)})')
 
 
+def plot_astra_trajectories(directory=RESULTS):
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Patch
+
+    directory = Path(directory)
+    config, original_gt, episodes, complete = load_episodes(directory)
+    games_by_count = defaultdict(list)
+    for key in sorted(complete):
+        model, count, seed = key
+        if model == ASTRA:
+            games_by_count[count].append((seed, episodes[key]))
+    if not games_by_count:
+        raise ValueError('No completed GPT-6 Astra games available to plot')
+
+    rounds = list(range(1, 31))
+    after = config['strategy_change_after_round']
+    for count, games in games_by_count.items():
+        fig, axes = plt.subplots(len(games), 1, sharex=True, squeeze=False,
+                                 figsize=(12, 2.4 + .38 * len(games)))
+        fig.subplots_adjust(left=.105, right=.98, top=.76 if len(games) < 5 else .80,
+                            bottom=.115, hspace=.42)
+        fig.text(.105, .96, f'GPT-6 Astra · {count} employees', va='top',
+                 fontsize=20, fontweight='bold', color='#24313b')
+        fig.text(.105, .905, 'Strategy by round and seed', va='top',
+                 fontsize=12, color='#53616d')
+        bankrupt = any(len(game) < len(rounds) for _, game in games)
+        handles = [Patch(facecolor=color, label=label)
+                   for label, color in STRATEGY_COLORS.items()
+                   if label != 'Bankrupt' or bankrupt]
+        fig.legend(handles=handles, loc='upper left', bbox_to_anchor=(.10, .865),
+                   ncol=len(handles), frameon=False, handlelength=1.3)
+
+        for ax, (seed, game) in zip(axes[:, 0], games):
+            labels = [strategy_label(row, original_gt[row['composition'], count, seed])
+                      for row in game]
+            labels.extend(['Bankrupt'] * (len(rounds) - len(game)))
+            ax.bar(rounds, 1, width=.86, color=[STRATEGY_COLORS[label] for label in labels])
+            ax.axvline(after + .5, color='#53616d', linestyle='--', linewidth=.9)
+            ax.set_xlim(.5, len(rounds) + .5)
+            ax.set_ylim(0, 1)
+            ax.set_yticks([])
+            ax.set_ylabel(f'Seed {seed}', rotation=0, ha='right', va='center',
+                          labelpad=8, color='#24313b')
+            ax.tick_params(axis='x', bottom=False, length=0, pad=6, colors='#53616d')
+            for spine in ax.spines.values():
+                spine.set_visible(False)
+        axes[-1, 0].set_xticks(rounds)
+        axes[-1, 0].set_xlabel('Round', color='#24313b', labelpad=6)
+        fig.text(.105, .027, f'Dashed line marks the change after round {after}. '
+                 'Colors show agreement with the strategy categories in the aggregate plot.',
+                 fontsize=9, color='#53616d')
+        output = directory / f'astra-strategy-trajectories-{count:02d}-employees.png'
+        fig.savefig(output, dpi=180, facecolor='white')
+        plt.close(fig)
+        print(f'{output} ({len(games)} seeds)')
+
+
 if __name__ == '__main__':
-    main()
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('--astra-trajectories', action='store_true',
+                        help='plot individual GPT-6 Astra games by employee count and seed')
+    if parser.parse_args().astra_trajectories:
+        plot_astra_trajectories()
+    else:
+        main()
