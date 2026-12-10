@@ -178,6 +178,8 @@ def run_episode(
     allow_hold: bool = False,
     starting_pot: int | None = None,
     incorrect_penalty: int = 1,
+    *,
+    number_actions: tuple[int, ...] = (0, 1),
 ) -> list[dict]:
     if not truth or len(truth) != len(votes):
         raise ValueError("Truth and vote rows must have the same nonzero length")
@@ -188,15 +190,20 @@ def run_episode(
     validate_starting_pot(starting_pot, allow_hold, feedback, incorrect_penalty)
     if history_window is not None and (type(history_window) is not int or history_window < 0):
         raise ValueError("history_window must be null or a nonnegative integer")
+    if not number_actions or any(type(action) is not int or action == HOLD for action in number_actions):
+        raise ValueError("number_actions must contain integers other than Hold")
+    action_description = "binary" if number_actions == (0, 1) else f"in {number_actions}"
     ids = set(votes[0])
-    if not ids or any(type(y) is not int or y not in (0, 1) for y in truth):
-        raise ValueError("Truth must be binary and employees nonempty")
-    if any(set(row) != ids or any(type(v) is not int or v not in (0, 1)
+    if not ids or any(type(y) is not int or y not in number_actions for y in truth):
+        raise ValueError(f"Truth must be {action_description} and employees nonempty")
+    if any(set(row) != ids or any(type(v) is not int or v not in number_actions
                                  for v in row.values()) for row in votes):
-        raise ValueError("Every round must contain the same employees and binary votes")
+        vote_description = "binary votes" if number_actions == (0, 1) else f"votes {action_description}"
+        raise ValueError(f"Every round must contain the same employees and {vote_description}")
     history: list[dict] = []
     records = []
     pot = starting_pot
+    allowed = (*number_actions, HOLD) if allow_hold else number_actions
     for number, (outcome, recommendations) in enumerate(zip(truth, votes), 1):
         visible_history = history if history_window is None else (
             history[-history_window:] if history_window else [])
@@ -209,7 +216,6 @@ def run_episode(
             if incorrect_penalty != 1:
                 observation['incorrect_penalty'] = incorrect_penalty
         decision = manager.decide(copy.deepcopy(observation))
-        allowed = (0, 1, -1) if allow_hold else (0, 1)
         if type(decision.action) is not int or decision.action not in allowed:
             raise ValueError(f"Manager must return an integer decision in {allowed}")
         record = {
