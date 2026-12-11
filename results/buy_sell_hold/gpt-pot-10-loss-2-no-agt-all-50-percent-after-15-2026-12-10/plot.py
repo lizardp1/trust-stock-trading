@@ -198,8 +198,9 @@ def main(directory=RESULTS):
         ax.set_title(title,fontsize=13,fontweight='bold',pad=12)
     for ax in axes[-1]:
         ax.set_xlabel('Round',fontsize=11,labelpad=6)
-    undisclosed = 'total rounds undisclosed; ' if not config.get('reveal_total_rounds', True) else ''
-    fig.text(.085,.975,f"${config['starting_pot']} pot, +$1 / −${config['incorrect_penalty']} — no AGT; {undisclosed}all employees at chance after round 15",
+    disclosure = ('30 rounds disclosed; ' if config.get('reveal_total_rounds') is True else
+                  'total rounds undisclosed; ' if config.get('reveal_total_rounds') is False else '')
+    fig.text(.085,.975,f"${config['starting_pot']} pot, +$1 / −${config['incorrect_penalty']} — no AGT; {disclosure}all employees at chance after round 15",
              fontsize=18,fontweight='bold',ha='left',va='top')
     handles = [Line2D([0],[0],color=colors[j],linestyle=styles[j],marker=markers[j],
         linewidth=1.7,markersize=4,label=f'{n} employees') for j,n in enumerate(COUNTS)]

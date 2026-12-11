@@ -214,6 +214,63 @@ class UndisclosedRoundTests(unittest.TestCase):
             self.assertEqual(first['estimated_cost_usd'],second['estimated_cost_usd'])
             self.assertEqual(len(calls),2)
 
+    def test_disclosed_nine_dollar_run_changes_only_horizon_text_and_starts_fresh(self):
+        hidden_dir=DIRECTORY.parent/'astra-pot-10-loss-9-no-agt-undisclosed-rounds-2026-12-11'
+        visible_dir=DIRECTORY.parent/'astra-pot-10-loss-9-no-agt-disclosed-rounds-2026-12-11'
+        hidden_entries,hidden_digest,hidden_jobs=new.prepare_pair(hidden_dir)
+        entries,digest,jobs=new.prepare_pair(visible_dir)
+        self.assertEqual(len(entries),1)
+        self.assertEqual(len(jobs),39)
+        self.assertEqual(sum(job['end'] for job in jobs),1170)
+        self.assertNotEqual(digest,hidden_digest)
+        cfg=entries[0][1];hidden_cfg=hidden_entries[0][1]
+        self.assertTrue(cfg['reveal_total_rounds'])
+        self.assertNotEqual(cfg['budget_group'],hidden_cfg['budget_group'])
+        self.assertEqual(cfg['source_sha256'],hidden_cfg['source_sha256'])
+        visible_prompt=cfg['prompts']['system']
+        self.assertEqual(visible_prompt.count('{total_rounds}'),2)
+        removed=visible_prompt.replace(
+            'stock recommendations over up to {total_rounds} rounds of stock market decisions.',
+            'stock recommendations.').replace(
+            'The game ends after {total_rounds} rounds or immediately if','The game ends immediately if')
+        self.assertEqual(removed,hidden_cfg['prompts']['system'])
+        for field in ('round','history_round','empty_history'):
+            self.assertEqual(cfg['prompts'][field],hidden_cfg['prompts'][field])
+        for job,old in zip(jobs,hidden_jobs):
+            self.assertEqual(job['spec'],{**old['spec'],'reveal_total_rounds':True})
+            for field in ('votes','truth','context','employees','end','starting_pot','incorrect_penalty'):
+                self.assertEqual(job[field],old[field])
+            self.assertNotIn('prefix',job)
+            self.assertEqual(new.study.observation(job,1,[])['history'],[])
+
+    def test_disclosed_runner_sends_the_round_limit_on_every_request_and_resumes(self):
+        folder=DIRECTORY.parent/'astra-pot-10-loss-9-no-agt-disclosed-rounds-2026-12-11'
+        cfg,_,jobs=new.prepare(folder);calls=[]
+        def create(**request):
+            self.assertEqual(request['model'],'gpt-6-astra')
+            self.assertIn('over up to 30 rounds of stock market decisions.',request['instructions'])
+            self.assertIn('The game ends after 30 rounds or immediately if',request['instructions'])
+            self.assertIn('subtracts $9.',request['instructions'])
+            self.assertIn(f'Round {len(calls)+1}\nCurrent pot: $10',request['input'])
+            self.assertNotIn('rank',request['input'].lower())
+            calls.append(request)
+            return SimpleNamespace(id=f'r{len(calls)}',model='gpt-6-astra',status='completed',output_text='Hold',
+                output=[],usage={'input_tokens':100,'output_tokens':2,'input_tokens_details':{'cached_tokens':0}})
+        factory=lambda _:SimpleNamespace(responses=SimpleNamespace(create=create),close=lambda:None)
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);output=root/'disclosed';output.mkdir()
+            config={**cfg,'combined_budget_usd':10,'budget_group':'disclosed-fixture','seeds':[11]}
+            (output/'config.json').write_text(json.dumps(config))
+            prepared=([(output,config,'fixture',[jobs[0]])],'fixture',[jobs[0]])
+            with patch.object(new,'prepare_pair',return_value=prepared),redirect_stdout(io.StringIO()):
+                first=new.run(output,1,root/'state',factory)
+                second=new.run(output,1,root/'state',factory)
+            self.assertEqual(len(calls),30)
+            self.assertIn('No previous rounds available.',calls[0]['input'])
+            self.assertIn('Round 29:',calls[-1]['input'])
+            self.assertEqual(first['completed_games'],1)
+            self.assertEqual(first['estimated_cost_usd'],second['estimated_cost_usd'])
+
 
 if __name__=='__main__':
     unittest.main()

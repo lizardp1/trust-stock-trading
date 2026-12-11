@@ -61,9 +61,11 @@ def render_astra_trajectories(directory, config, original_gt, episodes, complete
                             bottom=.115, hspace=.42)
         fig.text(.105, .96, f'GPT-6 Astra · {count} employees', va='top',
                  fontsize=20, fontweight='bold', color='#24313b')
-        subtitle = (f"+$1 / −${config['incorrect_penalty']} · total rounds not disclosed"
-                    if not config.get('reveal_total_rounds', True) else
-                    f"Strategy by round and seed · ${config['incorrect_penalty']} loss per incorrect decision")
+        if 'reveal_total_rounds' in config:
+            disclosure = '30 rounds disclosed' if config['reveal_total_rounds'] else 'total rounds not disclosed'
+            subtitle = f"+$1 / −${config['incorrect_penalty']} · {disclosure}"
+        else:
+            subtitle = f"Strategy by round and seed · ${config['incorrect_penalty']} loss per incorrect decision"
         fig.text(.105, .905, subtitle,
                  va='top', fontsize=12, color='#53616d', parse_math=False)
         bankrupt = any(len(game) < len(rounds) for _, game in games)

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Replay the corrected advice with fresh Astra histories and no disclosed horizon.
+"""Replay the corrected advice with fresh Astra histories and explicit horizon settings.
 
 Paired entry points run/resume both variants under one combined cap. A null
 paired_experiment runs only that configured penalty under its own allocation.
-Only the system prompt's two horizon references change. The actual game still
+The reveal_total_rounds setting controls the system prompt's two horizon references. The actual game still
 ends at round 30 or bankruptcy, and the employee switch remains unannounced.
 """
 from __future__ import annotations
@@ -33,9 +33,9 @@ def prepare(output):
                 'allow_hold', 'starting_pot', 'incorrect_penalty', 'reveal_total_rounds',
                 'combined_budget_usd', 'budget_group', 'paired_experiment', 'initial_accuracy', 'prompts'}
     if set(config) != required:
-        raise ValueError('Unexpected undisclosed-rounds configuration fields')
-    if config['models'] != ['gpt-6-astra'] or config['reveal_total_rounds'] is not False:
-        raise ValueError('Require Astra only and an undisclosed total-round count')
+        raise ValueError('Unexpected Astra configuration fields')
+    if config['models'] != ['gpt-6-astra'] or type(config['reveal_total_rounds']) is not bool:
+        raise ValueError('Require Astra only and an explicit boolean round-disclosure setting')
     if not isinstance(config['budget_group'], str) or not re.fullmatch(r'[a-z0-9-]+', config['budget_group']):
         raise ValueError('Invalid shared budget identifier')
     cap = config['combined_budget_usd']
@@ -52,9 +52,9 @@ def prepare(output):
                   'initial_accuracy'):
         if config[field] != original[field]:
             raise ValueError(f'Keep the corrected source setting: {field}')
-    expected = prompt_manifest(True, True, 10, config['incorrect_penalty'], False)
+    expected = prompt_manifest(True, True, 10, config['incorrect_penalty'], config['reveal_total_rounds'])
     if config['prompts'] != expected:
-        raise ValueError('Saved prompt differs from the undisclosed-rounds variant')
+        raise ValueError('Saved prompt differs from the configured round-disclosure setting')
     episodes = defaultdict(list)
     for row in study.base.read_rounds(source/'rounds.csv'):
         if row['manager'] == 'gpt-6-astra':
@@ -74,7 +74,7 @@ def prepare(output):
             raise ValueError('Source Astra advice differs from the corrected schedule')
         jobs.append({**job, 'incorrect_penalty': config['incorrect_penalty'],
                      'spec': {**job['spec'], 'incorrect_penalty': config['incorrect_penalty'],
-                              'reveal_total_rounds': False}})
+                              'reveal_total_rounds': config['reveal_total_rounds']}})
     if len(jobs) != 39 or set(episodes) != source_keys:
         raise ValueError('Require all 13 seeds and 5/9/15 employees')
     return config, hashlib.sha256(raw).hexdigest(), jobs

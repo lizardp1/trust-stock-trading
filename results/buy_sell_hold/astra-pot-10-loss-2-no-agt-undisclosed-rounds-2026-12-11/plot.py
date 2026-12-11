@@ -13,8 +13,8 @@ spec.loader.exec_module(plot)
 def main(directory=RESULTS):
     directory = Path(directory)
     config, gt, episodes, complete = plot.load_episodes(directory)
-    if config.get('models') != ['gpt-6-astra'] or config.get('reveal_total_rounds') is not False:
-        raise ValueError('Require the Astra-only undisclosed-rounds experiment')
+    if config.get('models') != ['gpt-6-astra'] or type(config.get('reveal_total_rounds')) is not bool:
+        raise ValueError('Require Astra only and an explicit round-disclosure setting')
     expected = {('gpt-6-astra', n, seed) for n in (5,9,15) for seed in config['seeds']}
     if complete != expected:
         raise ValueError('Finish all games before generating final plots')
