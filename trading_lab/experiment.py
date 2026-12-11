@@ -8,6 +8,7 @@ import math
 import random
 from collections import defaultdict
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from typing import Callable
 
 from .managers import HOLD, validate_starting_pot
@@ -177,7 +178,7 @@ def run_episode(
     on_round: Callable[[dict], None] | None = None,
     allow_hold: bool = False,
     starting_pot: int | None = None,
-    incorrect_penalty: int = 1,
+    incorrect_penalty: int | Decimal = 1,
     *,
     number_actions: tuple[int, ...] = (0, 1),
 ) -> list[dict]:
@@ -187,7 +188,7 @@ def run_episode(
         raise ValueError("feedback must be a boolean")
     if type(allow_hold) is not bool:
         raise ValueError("allow_hold must be a boolean")
-    validate_starting_pot(starting_pot, allow_hold, feedback, incorrect_penalty)
+    validate_starting_pot(starting_pot, allow_hold, feedback, incorrect_penalty, allow_decimal_penalty=True)
     if history_window is not None and (type(history_window) is not int or history_window < 0):
         raise ValueError("history_window must be null or a nonnegative integer")
     if not number_actions or any(type(action) is not int or action == HOLD for action in number_actions):

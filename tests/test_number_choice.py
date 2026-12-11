@@ -91,3 +91,31 @@ class NumberChoiceTests(unittest.TestCase):
             with self.assertRaisesRegex(ManagerError, "Panel 5, seed 11"):
                 run(config, output, client=client)
             self.assertEqual(read_csv(output / "rounds.csv"), [])
+
+    def test_fractional_penalty_reaches_prompt_and_stops_at_negative_balance(self):
+        config = {"seeds": [11], "gt_by_panel": {"5": {"11": "E1"}}, "rounds": 6,
+                  "switch_after_round": 2, "starting_pot": 2, "incorrect_penalty": 0.67}
+        truth, _ = generate_game(11, 5, "E1", 6, 2)
+        choices = iter(["Hold", *(str(number % 10 + 1) for number in truth[1:4])])
+        calls = []
+
+        def create(**request):
+            calls.append(request)
+            return {"status": "completed", "output_text": next(choices)}
+
+        client = SimpleNamespace(responses=SimpleNamespace(create=create))
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "run"
+            run(config, output, client=client)
+            rounds = read_csv(output / "rounds.csv")
+            self.assertEqual([row["pot_after"] for row in rounds], ["2", "1.33", "0.66", "-0.01"])
+            self.assertEqual([row["pot_change"] for row in rounds], ["0", "-0.67", "-0.67", "-0.67"])
+            summary, = read_csv(output / "summary.csv")
+            self.assertEqual(summary["status"], "bankrupt")
+            self.assertEqual(summary["final_pot"], "-0.01")
+            manifest = json.loads((output / "config.json").read_text())
+            self.assertEqual(manifest["incorrect_penalty"], 0.67)
+        self.assertEqual(len(calls), 4)
+        self.assertIn("subtracts $0.67", calls[0]["instructions"])
+        self.assertIn("reaches $0 or below", calls[0]["instructions"])
+        self.assertIn("Pot change: -$0.67\nPot after round: $1.33", calls[2]["input"])

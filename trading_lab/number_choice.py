@@ -7,6 +7,7 @@ import csv
 import json
 import sys
 from collections import defaultdict
+from decimal import Decimal
 from itertools import groupby
 from pathlib import Path
 
@@ -56,13 +57,22 @@ METRIC_FIELDS = (
 )
 
 
+def _incorrect_penalty(config: dict) -> int | Decimal:
+    value = config.get("incorrect_penalty", 1)
+    if type(value) is int:
+        return value
+    if type(value) is float:
+        amount = Decimal(str(value))
+        if amount.is_finite() and amount.as_tuple().exponent >= -2:
+            return amount
+    raise ValueError("incorrect_penalty must be a positive dollar amount with at most two decimal places")
+
+
 def validate_config(raw: dict) -> dict:
     required = {"seeds", "rounds", "switch_after_round", "starting_pot", "gt_by_panel"}
-    metadata = {"manager": MANAGER_SPEC, "prompts": PROMPTS}
-    if not isinstance(raw, dict) or not required <= raw.keys() or raw.keys() - required - metadata.keys():
+    optional = {"incorrect_penalty", "manager", "prompts"}
+    if not isinstance(raw, dict) or not required <= raw.keys() or raw.keys() - required - optional:
         raise ValueError("Expected seeds, rounds, switch_after_round, starting_pot and gt_by_panel")
-    if any(key in raw and raw[key] != value for key, value in metadata.items()):
-        raise ValueError("Saved manager settings or prompts differ from the number-choice protocol")
     seeds = raw["seeds"]
     if (not isinstance(seeds, list) or not seeds or any(type(seed) is not int for seed in seeds)
             or len(set(seeds)) != len(seeds)):
@@ -72,7 +82,15 @@ def validate_config(raw: dict) -> dict:
         raise ValueError("switch_after_round must be between 1 and rounds - 1")
     if raw["starting_pot"] is None:
         raise ValueError("starting_pot is required")
-    validate_starting_pot(raw["starting_pot"], allow_hold=True)
+    penalty = _incorrect_penalty(raw)
+    validate_starting_pot(raw["starting_pot"], allow_hold=True, incorrect_penalty=penalty, allow_decimal_penalty=True)
+    prompts = PROMPTS
+    if penalty != 1:
+        system = PROMPTS["system"].replace("subtracts $1", f"subtracts ${penalty}")
+        prompts = {**PROMPTS, "system": system.replace("reaches $0.", "reaches $0 or below.")}
+    metadata = {"manager": MANAGER_SPEC, "prompts": prompts}
+    if any(key in raw and raw[key] != value for key, value in metadata.items()):
+        raise ValueError("Saved manager settings or prompts differ from the number-choice protocol")
     panels = raw["gt_by_panel"]
     if not isinstance(panels, dict) or not panels or panels.keys() - {"5", "9", "15"}:
         raise ValueError("gt_by_panel must specify one or more of the 5, 9 and 15 employee panels")
@@ -112,7 +130,8 @@ def _decision_label(action: int) -> str:
 class NumberChoiceManager(OpenAIManager):
     def _prompts(self, observation: dict) -> tuple[str, str]:
         votes = observation["recommendations"]
-        system = PROMPTS["system"].format(
+        prompts = self.spec.get("prompts", PROMPTS)
+        system = prompts["system"].format(
             employee_count=len(votes), rounds=observation["total_rounds"],
             starting_pot=observation["starting_pot"],
         )
@@ -120,13 +139,13 @@ class NumberChoiceManager(OpenAIManager):
         for past in observation["history"]:
             change = past["pot_change"]
             sign = "+" if change > 0 else "-" if change < 0 else ""
-            history.append(PROMPTS["history_round"].format(
+            history.append(prompts["history_round"].format(
                 **{field: past[field] for field in ("round", "ground_truth", "pot_after")},
                 recommendations=_recommendations_text(past["recommendations"]),
                 decision=_decision_label(past["decision"]), change=f"{sign}${abs(change)}",
             ))
-        prompt = PROMPTS["round"].format(
-            history="\n\n".join(history) or PROMPTS["empty_history"],
+        prompt = prompts["round"].format(
+            history="\n\n".join(history) or prompts["empty_history"],
             round=observation["round"], pot=observation["pot"],
             recommendations=_recommendations_text(votes),
         )
@@ -182,7 +201,7 @@ def _write_summaries(output: Path, rows: list[dict], config: dict) -> None:
     for key, group in groupby(rows, lambda row: tuple(row[field] for field in GAME_FIELDS)):
         played = list(group)
         final_pot = played[-1]["pot_after"]
-        status = "bankrupt" if final_pot == 0 else "completed" if len(played) == config["rounds"] else "partial"
+        status = "bankrupt" if final_pot <= 0 else "completed" if len(played) == config["rounds"] else "partial"
         summaries.append({
             **dict(zip(GAME_FIELDS, key)), "status": status,
             "starting_pot": starting_pot, "final_pot": final_pot, "net_gain": final_pot - starting_pot,
@@ -207,11 +226,13 @@ def run(config: dict, output: Path, *, client=None) -> None:
     (output / "config.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     rows = []
     switch = config["switch_after_round"]
+    penalty = _incorrect_penalty(config)
     with (output / "rounds.csv").open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=ROUND_FIELDS)
         writer.writeheader()
         manager = NumberChoiceManager(
-            {**config["manager"], "starting_pot": config["starting_pot"], "allow_hold": True}, client=client,
+            {**config["manager"], "starting_pot": config["starting_pot"], "allow_hold": True,
+             "prompts": config["prompts"]}, client=client,
         )
         try:
             for size, assignments in sorted(config["gt_by_panel"].items(), key=lambda panel: int(panel[0])):
@@ -229,7 +250,7 @@ def run(config: dict, output: Path, *, client=None) -> None:
                     try:
                         run_episode(
                             manager, truth, votes, on_round=record_round, allow_hold=True,
-                            starting_pot=config["starting_pot"], number_actions=NUMBERS,
+                            starting_pot=config["starting_pot"], incorrect_penalty=penalty, number_actions=NUMBERS,
                         )
                     except ManagerError as error:
                         raise ManagerError(f"Panel {size}, seed {seed}: {error}", error.metadata) from error
