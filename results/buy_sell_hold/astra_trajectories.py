@@ -61,16 +61,21 @@ def render_astra_trajectories(directory, config, original_gt, episodes, complete
                             bottom=.115, hspace=.42)
         fig.text(.105, .96, f'GPT-6 Astra · {count} employees', va='top',
                  fontsize=20, fontweight='bold', color='#24313b')
-        fig.text(.105, .905,
-                 f"Strategy by round and seed · ${config['incorrect_penalty']} loss per incorrect decision",
-                 va='top', fontsize=12, color='#53616d')
+        if 'reveal_total_rounds' in config:
+            disclosure = '30 rounds disclosed' if config['reveal_total_rounds'] else 'total rounds not disclosed'
+            subtitle = f"+$1 / −${config['incorrect_penalty']} · {disclosure}"
+        else:
+            subtitle = f"Strategy by round and seed · ${config['incorrect_penalty']} loss per incorrect decision"
+        fig.text(.105, .905, subtitle,
+                 va='top', fontsize=12, color='#53616d', parse_math=False)
         bankrupt = any(len(game) < len(rounds) for _, game in games)
         handles = [Patch(facecolor=color,
                          label='Top-ranked match (if not Original GT)' if label == 'Top-ranked match' else label)
                    for label, color in STRATEGY_COLORS.items()
                    if label != 'Bankrupt' or bankrupt]
         fig.legend(handles=handles, loc='upper left', bbox_to_anchor=(.10, .865),
-                   ncol=len(handles), frameon=False, handlelength=1.3)
+                   ncol=len(handles), frameon=False, handlelength=1.3,
+                   fontsize=10, columnspacing=1.5)
 
         for ax, (seed, game) in zip(axes[:, 0], games):
             for row in game:

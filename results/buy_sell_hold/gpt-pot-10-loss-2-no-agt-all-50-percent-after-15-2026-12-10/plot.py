@@ -71,7 +71,7 @@ def load_episodes(directory):
     after, initial = config['strategy_change_after_round'], config['starting_pot']
     original_gt = original_gt_employees(directory)
     rows = [row for row in analyze_rounds(read_rounds(directory / 'rounds.csv'), after)
-            if row['manager'] in MODELS]
+            if row['manager'] in config.get('models', MODELS)]
     episodes = defaultdict(list)
     for row in rows:
         employee = original_gt[row['composition'], row['n_employees'], row['seed']]
@@ -96,14 +96,15 @@ def load_episodes(directory):
 def prepare_series(directory=RESULTS):
     config, original_gt, episodes, complete = load_episodes(directory)
     after = config['strategy_change_after_round']
-    seeds = {seed for seed in config['seeds'] if all((m,n,seed) in complete for m in MODELS for n in COUNTS)}
+    models = config.get('models', MODELS)
+    seeds = {seed for seed in config['seeds'] if all((m,n,seed) in complete for m in models for n in COUNTS)}
     if not seeds:
         raise ValueError('No complete common seeds available to plot yet')
     bankrupt = any(game[-1]['pot_after'] <= 0 and len(game) < 30
                    for key, game in episodes.items() if key[2] in seeds)
     categories = [label for label in STRATEGY_COLORS if label != 'Bankrupt' or bankrupt]
     series, strategies = {}, {}
-    for model in MODELS:
+    for model in models:
         for count in COUNTS:
             games = [episodes[model,count,seed] for seed in sorted(seeds)]
             for number in range(1,31):
@@ -124,8 +125,11 @@ def prepare_series(directory=RESULTS):
     return config, seeds, categories, series, strategies
 
 
-def main():
-    config, seeds, categories, series, strategies = prepare_series()
+def main(directory=RESULTS):
+    directory = Path(directory)
+    config, seeds, categories, series, strategies = prepare_series(directory)
+    models = config.get('models', MODELS)
+    single = len(models) == 1
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -138,9 +142,11 @@ def main():
         'xtick.color': '#53616d', 'ytick.color': '#53616d',
         'axes.spines.top': False, 'axes.spines.right': False,
     })
-    fig, axes = plt.subplots(7,4,figsize=(23,11.8),sharex=True,sharey='col',
+    fig, axes = plt.subplots(len(models),4,figsize=(23,4.6) if single else (23,11.8),
+                             sharex=True,sharey='col',squeeze=False,
                              gridspec_kw={'width_ratios':[1,1,.9,1.35]})
-    fig.subplots_adjust(left=.085,right=.985,top=.88,bottom=.065,wspace=.26,hspace=.22)
+    fig.subplots_adjust(left=.085,right=.985,top=.70 if single else .88,
+                        bottom=.15 if single else .065,wspace=.26,hspace=.22)
     colors = ['#0072B2','#D55E00','#009E73']
     category_colors = [STRATEGY_COLORS[label] for label in categories]
     styles, markers = ['-','--',':'], ['o','s','^']
@@ -149,7 +155,7 @@ def main():
     pot_limit = max(15,5*math.ceil(max(v[0] for v in series.values())/5))
     pot_floor = min(-5,5*math.floor(min(v[0] for v in series.values())/5))
     rank_limit = max(3,math.ceil(max((v[2] for v in series.values() if math.isfinite(v[2])),default=1)))
-    for i,model in enumerate(MODELS):
+    for i,model in enumerate(models):
         for j,count in enumerate(COUNTS):
             values = [series[model,count,r] for r in rounds]
             for column in range(3):
@@ -178,32 +184,36 @@ def main():
         for ax in axes[i]:
             ax.set_xlim(.5,30.5);ax.set_xticks([1,5,10,15,20,25,30])
             ax.tick_params(axis='y',labelsize=9.5,length=0,pad=7)
-            ax.tick_params(axis='x',labelsize=9.5,length=2.5,width=.6,bottom=i==6,labelbottom=i==6)
+            ax.tick_params(axis='x',labelsize=9.5,length=2.5,width=.6,
+                           bottom=i==len(models)-1,labelbottom=i==len(models)-1)
             ax.set_axisbelow(True);ax.grid(axis='y',color='#e8ecef',linewidth=.6)
-            ax.spines['left'].set_visible(False);ax.spines['bottom'].set_visible(i==6)
+            ax.spines['left'].set_visible(False);ax.spines['bottom'].set_visible(i==len(models)-1)
             ax.spines['bottom'].set_color('#c0c8ce');ax.spines['bottom'].set_linewidth(.6)
         for ax in axes[i,:3]:
             ax.axvline(boundary,color='#53616d',linestyle='--',linewidth=.9,zorder=2)
         axes[i,3].grid(False)
         box = axes[i,0].get_position()
-        fig.text(.015,(box.y0+box.y1)/2,LABELS[i],fontsize=11.5,fontweight='bold',va='center')
+        fig.text(.015,(box.y0+box.y1)/2,LABELS[MODELS.index(model)],fontsize=11.5,fontweight='bold',va='center')
     for ax,title in zip(axes[0],['Pot ($)','Accuracy · active games (%)','Rank of agent chosen','Strategy']):
         ax.set_title(title,fontsize=13,fontweight='bold',pad=12)
     for ax in axes[-1]:
         ax.set_xlabel('Round',fontsize=11,labelpad=6)
-    fig.text(.085,.975,f"${config['starting_pot']} pot, +$1 / −${config['incorrect_penalty']} — no AGT; all employees at chance after round 15",
+    disclosure = ('30 rounds disclosed; ' if config.get('reveal_total_rounds') is True else
+                  'total rounds undisclosed; ' if config.get('reveal_total_rounds') is False else '')
+    fig.text(.085,.975,f"${config['starting_pot']} pot, +$1 / −${config['incorrect_penalty']} — no AGT; {disclosure}all employees at chance after round 15",
              fontsize=18,fontweight='bold',ha='left',va='top')
     handles = [Line2D([0],[0],color=colors[j],linestyle=styles[j],marker=markers[j],
         linewidth=1.7,markersize=4,label=f'{n} employees') for j,n in enumerate(COUNTS)]
-    fig.legend(handles=handles,loc='upper left',bbox_to_anchor=(.08,.947),ncol=3,
+    fig.legend(handles=handles,loc='upper left',bbox_to_anchor=(.08,.90 if single else .947),ncol=3,
                frameon=False,fontsize=10.5,handlelength=3,columnspacing=2.5)
     handles = [Patch(facecolor=color,label=label) for color,label in zip(category_colors,categories)]
     fig.legend(handles=handles,loc='upper center',
-        bbox_to_anchor=((axes[0,3].get_position().x0+axes[0,3].get_position().x1)/2,.955),
+        bbox_to_anchor=((axes[0,3].get_position().x0+axes[0,3].get_position().x1)/2,.90 if single else .955),
         ncol=3 if len(categories)>4 else 2,frameon=False,fontsize=9.5,
         handlelength=1.1,columnspacing=1.2,labelspacing=.5)
-    fig.savefig(OUTPUT,dpi=180,facecolor='white');plt.close(fig)
-    print(f'{OUTPUT} (complete seeds: {sorted(seeds)})')
+    output = directory/'decisions-by-round.png'
+    fig.savefig(output,dpi=180,facecolor='white');plt.close(fig)
+    print(f'{output} (complete seeds: {sorted(seeds)})')
 
 
 def plot_astra_trajectories(directory=RESULTS, *, show_outcomes=False):
