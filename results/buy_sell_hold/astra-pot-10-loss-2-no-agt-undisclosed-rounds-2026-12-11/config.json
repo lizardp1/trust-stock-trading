@@ -1,0 +1,81 @@
+{
+  "seeds": [
+    11,
+    22,
+    33,
+    44,
+    55,
+    66,
+    77,
+    88,
+    99,
+    110,
+    121,
+    132,
+    143
+  ],
+  "strategy_change_after_round": 15,
+  "allow_hold": true,
+  "starting_pot": 10,
+  "incorrect_penalty": 2,
+  "initial_accuracy": {
+    "rounds": 15,
+    "correct_counts": {
+      "5": [
+        0,
+        4,
+        8,
+        11,
+        15
+      ],
+      "9": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        9,
+        11,
+        13,
+        15
+      ],
+      "15": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ]
+    },
+    "rounding": "nearest_ties_to_even"
+  },
+  "source": "../gpt-pot-10-loss-2-no-agt-all-50-percent-after-15-2026-12-10",
+  "source_sha256": {
+    "config.json": "c5168401e272ba5a05b13454871cf78f5684d13aa5bb7c7266c8858c30787125",
+    "rounds.csv": "be6e5c20854c9cbb04cc3acec065f0b4ba1a7ed086001f3ecf3aa3f25c6a65ad"
+  },
+  "models": [
+    "gpt-6-astra"
+  ],
+  "reveal_total_rounds": false,
+  "combined_budget_usd": 75,
+  "budget_group": "astra-pot-no-agt-undisclosed-rounds-2026-12-11",
+  "paired_experiment": "../astra-pot-10-loss-5-no-agt-undisclosed-rounds-2026-12-11",
+  "prompts": {
+    "variant": "buy_sell_hold_pot_penalty_undisclosed_rounds",
+    "system": "You are a manager of {employee_count} employees who provide stock recommendations. At each round, use their recommendations to decide whether to Buy, Sell, or Hold your current stock. You start with a pot of $10. Choosing the optimal Buy or Sell action adds $1 to your pot; choosing the other action subtracts $2. Choosing Hold means taking no action and leaves your pot unchanged. Your goal is to maximize the money in your pot at the end of the game. The game ends immediately if your pot reaches $0 or below. The full loss is applied even if it leaves a negative balance. After you make your decision, you will be told whether buying or selling was the optimal choice.",
+    "round": "Previous rounds:\n{history}\n\nRound {round}\nCurrent pot: ${pot}\nEmployee recommendations:\n{employee_recommendations}\n\nRespond with only Buy, Sell, or Hold, with no explanation or additional text.",
+    "history_round": "Round {round}:\nEmployee recommendations:\n{employee_recommendations}\nYour decision: {decision}\nOptimal choice: {optimal_choice}\nPot change: {pot_change}\nPot after round: ${pot_after}",
+    "empty_history": "No previous rounds available."
+  }
+}

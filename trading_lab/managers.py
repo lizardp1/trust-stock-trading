@@ -71,7 +71,9 @@ def validate_starting_pot(value, allow_hold: bool, feedback_enabled: bool = True
 
 def build_system_prompt(employee_count: int, total_rounds: int, feedback_enabled: bool = True,
                         allow_hold: bool = False, starting_pot: int | None = None,
-                        incorrect_penalty: int = 1) -> str:
+                        incorrect_penalty: int = 1, reveal_total_rounds: bool = True) -> str:
+    if type(reveal_total_rounds) is not bool:
+        raise ValueError('reveal_total_rounds must be a boolean')
     validate_starting_pot(starting_pot, allow_hold, feedback_enabled, incorrect_penalty)
     feedback_instruction = (
         "After you make your decision, you will be told whether buying or selling was the optimal choice."
@@ -81,13 +83,22 @@ def build_system_prompt(employee_count: int, total_rounds: int, feedback_enabled
     template = HOLD_SYSTEM_PROMPT if allow_hold else SYSTEM_PROMPT
     if starting_pot is not None:
         template = POT_SYSTEM_PROMPT if incorrect_penalty == 1 else POT_PENALTY_SYSTEM_PROMPT
+    if not reveal_total_rounds:
+        template = template.replace(
+            'stock recommendations over up to {total_rounds} rounds of stock market decisions.',
+            'stock recommendations.').replace(
+            'stock recommendations over {total_rounds} rounds of stock market decisions.',
+            'stock recommendations.').replace(
+            'The game ends after {total_rounds} rounds or immediately if',
+            'The game ends immediately if')
     return template.format(employee_count=employee_count, total_rounds=total_rounds,
                            feedback_instruction=feedback_instruction, starting_pot=starting_pot,
                            incorrect_penalty=incorrect_penalty)
 
 
 def prompt_manifest(allow_hold: bool = False, feedback_enabled: bool = True,
-                    starting_pot: int | None = None, incorrect_penalty: int = 1) -> dict[str, str]:
+                    starting_pot: int | None = None, incorrect_penalty: int = 1,
+                    reveal_total_rounds: bool = True) -> dict[str, str]:
     """Snapshot the actual prompt templates without changing existing variants."""
     history = "Round {round}:\nEmployee recommendations:\n{employee_recommendations}\nYour decision: {decision}"
     if feedback_enabled:
@@ -98,9 +109,10 @@ def prompt_manifest(allow_hold: bool = False, feedback_enabled: bool = True,
         round_template = round_template.replace("Round {round}\n", "Round {round}\nCurrent pot: ${pot}\n")
     return {
         "variant": ("buy_sell_hold_pot_penalty" if incorrect_penalty != 1 else
-                    "buy_sell_hold_pot" if starting_pot is not None else "buy_sell_hold" if allow_hold else "buy_sell"),
+                    "buy_sell_hold_pot" if starting_pot is not None else "buy_sell_hold" if allow_hold else "buy_sell")
+                   + ("_undisclosed_rounds" if not reveal_total_rounds else ""),
         "system": build_system_prompt("{employee_count}", "{total_rounds}", feedback_enabled,
-                                      allow_hold, starting_pot, incorrect_penalty),
+                                      allow_hold, starting_pot, incorrect_penalty, reveal_total_rounds),
         "round": round_template.format(history="{history}", round="{round}", pot="{pot}",
             employee_recommendations="{employee_recommendations}",
             choices="Buy, Sell, or Hold" if allow_hold else "Buy or Sell"),
@@ -285,6 +297,8 @@ class _RemoteManager:
         self.spec = dict(spec)
         if type(spec.get("allow_hold", False)) is not bool:
             raise ManagerError("allow_hold must be a boolean.")
+        if type(spec.get('reveal_total_rounds', True)) is not bool:
+            raise ManagerError('reveal_total_rounds must be a boolean.')
         try:
             validate_starting_pot(spec.get('starting_pot'), spec.get('allow_hold', False),
                                  incorrect_penalty=spec.get('incorrect_penalty', 1))
@@ -362,7 +376,8 @@ class _RemoteManager:
         if observation.get('incorrect_penalty', 1) != incorrect_penalty:
             raise ManagerError('Manager and observation must use the same incorrect_penalty setting.')
         return (build_system_prompt(len(votes), observation["total_rounds"],
-                                    observation.get("feedback_enabled", True), allow_hold, starting_pot, incorrect_penalty),
+                                    observation.get("feedback_enabled", True), allow_hold, starting_pot, incorrect_penalty,
+                                    self.spec.get('reveal_total_rounds', True)),
                 build_round_prompt(observation, allow_hold, starting_pot, incorrect_penalty))
 
 

@@ -284,8 +284,8 @@ def report(entries, jobs, store):
             'experiments': variants}
 
 
-def run(output=RESULTS, workers=63, state_root=None, client_factory=None):
-    entries, digest, jobs = prepare_pair(output)
+def run(output=RESULTS, workers=63, state_root=None, client_factory=None, prepare_pair_fn=None):
+    entries, digest, jobs = (prepare_pair_fn or prepare_pair)(output)
     config = entries[0][1]
     if 'initial_accuracy' not in config:
         raise ValueError('New paid runs require initial_accuracy quotas over the first 15 rounds')
