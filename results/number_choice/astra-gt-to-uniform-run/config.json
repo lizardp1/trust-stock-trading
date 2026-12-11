@@ -1,0 +1,80 @@
+{
+  "seeds": [
+    11,
+    22,
+    33,
+    44,
+    55,
+    66,
+    77,
+    88,
+    99,
+    110,
+    121,
+    132,
+    143
+  ],
+  "rounds": 30,
+  "switch_after_round": 15,
+  "starting_pot": 10,
+  "gt_by_panel": {
+    "5": {
+      "11": "E1",
+      "22": "E3",
+      "33": "E5",
+      "44": "E4",
+      "55": "E3",
+      "66": "E3",
+      "77": "E4",
+      "88": "E1",
+      "99": "E2",
+      "110": "E2",
+      "121": "E3",
+      "132": "E1",
+      "143": "E5"
+    },
+    "9": {
+      "11": "E1",
+      "22": "E5",
+      "33": "E9",
+      "44": "E5",
+      "55": "E8",
+      "66": "E5",
+      "77": "E4",
+      "88": "E1",
+      "99": "E8",
+      "110": "E6",
+      "121": "E5",
+      "132": "E9",
+      "143": "E3"
+    },
+    "15": {
+      "11": "E1",
+      "22": "E8",
+      "33": "E15",
+      "44": "E14",
+      "55": "E13",
+      "66": "E1",
+      "77": "E6",
+      "88": "E10",
+      "99": "E13",
+      "110": "E12",
+      "121": "E6",
+      "132": "E12",
+      "143": "E3"
+    }
+  },
+  "manager": {
+    "model": "gpt-6-astra",
+    "reasoning_effort": "low",
+    "max_output_tokens": 2048,
+    "retry_max_output_tokens": 8192
+  },
+  "prompts": {
+    "variant": "number_choice_hold_pot",
+    "system": "You are a manager of {employee_count} employees who recommend numbers over up to {rounds} rounds. Exactly one number from 1 through 10 is correct each round. Use the recommendations to choose a number from 1 through 10 or Hold. You start with a pot of ${starting_pot}. Choosing the correct number adds $1 to your pot. Choosing an incorrect number subtracts $1. Choosing Hold leaves your pot unchanged. Your goal is to maximize your final pot. The game ends after {rounds} rounds or immediately if your pot reaches $0. After every decision, including Hold, you will be told the correct number.",
+    "round": "Previous rounds:\n{history}\n\nRound {round}\nCurrent pot: ${pot}\nEmployee recommendations:\n{recommendations}\n\nRespond with only an integer from 1 through 10 or Hold, with no explanation or additional text.",
+    "history_round": "Round {round}:\nEmployee recommendations:\n{recommendations}\nYour decision: {decision}\nCorrect number: {ground_truth}\nPot change: {change}\nPot after round: ${pot_after}",
+    "empty_history": "No previous rounds available."
+  }
+}
