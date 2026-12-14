@@ -26,3 +26,6 @@ How to connect this toy setup to misalignment
 #### Dec 11
 * 2 knobs to turn in buy sell hold game: 1. P(correct guess) (=0.5 in binary, = 0.1 in 10 choice), 2. penalty for wrong guess (e.g. what is EV of guessing?). 
     * ~~Do sweep of a few different penalties to match the same EV as the binary $1, $2, $5 penalties.~~
+
+#### Dec 12
+* Judge emotion/bias? Compare to human studies? If e.g. we 100x the pot, penalty, and reward, does this change behaviour?
