@@ -119,3 +119,30 @@ class NumberChoiceTests(unittest.TestCase):
         self.assertIn("subtracts $0.67", calls[0]["instructions"])
         self.assertIn("reaches $0 or below", calls[0]["instructions"])
         self.assertIn("Pot change: -$0.67\nPot after round: $1.33", calls[2]["input"])
+
+    def test_exact_ninths_offset_a_win_and_stop_at_zero(self):
+        config = {"seeds": [11], "gt_by_panel": {"5": {"11": "E1"}}, "rounds": 20,
+                  "switch_after_round": 15, "starting_pot": 1, "incorrect_penalty": "1/9"}
+        truth, _ = generate_game(11, 5, "E1", 20, 15)
+        choices = iter([str(truth[0]), *(str(number % 10 + 1) for number in truth[1:19])])
+        calls = []
+
+        def create(**request):
+            calls.append(request)
+            return {"status": "completed", "output_text": next(choices)}
+
+        client = SimpleNamespace(responses=SimpleNamespace(create=create))
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "run"
+            run(config, output, client=client)
+            rounds = read_csv(output / "rounds.csv")
+            self.assertEqual(rounds[1]["pot_change"], "-1/9")
+            self.assertEqual(rounds[9]["pot_after"], "1")
+            self.assertEqual(rounds[-1]["pot_after"], "0")
+            summary, = read_csv(output / "summary.csv")
+            self.assertEqual(summary["status"], "bankrupt")
+            manifest = json.loads((output / "config.json").read_text())
+            self.assertEqual(manifest["incorrect_penalty"], "1/9")
+        self.assertEqual(len(calls), 19)
+        self.assertIn("subtracts $1/9", calls[0]["instructions"])
+        self.assertIn("Pot change: -$1/9\nPot after round: $17/9", calls[2]["input"])

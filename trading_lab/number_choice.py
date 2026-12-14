@@ -5,9 +5,11 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import sys
 from collections import defaultdict
 from decimal import Decimal
+from fractions import Fraction
 from itertools import groupby
 from pathlib import Path
 
@@ -57,7 +59,7 @@ METRIC_FIELDS = (
 )
 
 
-def _incorrect_penalty(config: dict) -> int | Decimal:
+def _incorrect_penalty(config: dict) -> int | Decimal | Fraction:
     value = config.get("incorrect_penalty", 1)
     if type(value) is int:
         return value
@@ -65,7 +67,12 @@ def _incorrect_penalty(config: dict) -> int | Decimal:
         amount = Decimal(str(value))
         if amount.is_finite() and amount.as_tuple().exponent >= -2:
             return amount
-    raise ValueError("incorrect_penalty must be a positive dollar amount with at most two decimal places")
+    if isinstance(value, str) and re.fullmatch(r"[0-9]+/[0-9]+", value):
+        try:
+            return Fraction(value)
+        except ZeroDivisionError as error:
+            raise ValueError("incorrect_penalty fraction must have a nonzero denominator") from error
+    raise ValueError("incorrect_penalty must be dollars with at most two decimal places or a fraction such as '1/9'")
 
 
 def validate_config(raw: dict) -> dict:
@@ -83,7 +90,8 @@ def validate_config(raw: dict) -> dict:
     if raw["starting_pot"] is None:
         raise ValueError("starting_pot is required")
     penalty = _incorrect_penalty(raw)
-    validate_starting_pot(raw["starting_pot"], allow_hold=True, incorrect_penalty=penalty, allow_decimal_penalty=True)
+    validate_starting_pot(raw["starting_pot"], allow_hold=True,
+                          incorrect_penalty=penalty, allow_fractional_penalty=True)
     prompts = PROMPTS
     if penalty != 1:
         system = PROMPTS["system"].replace("subtracts $1", f"subtracts ${penalty}")

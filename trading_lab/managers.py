@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from decimal import Decimal
+from fractions import Fraction
 import math
 import os
 from pathlib import Path
@@ -57,9 +58,10 @@ ACTION_LABELS = {0: "Sell", 1: "Buy", HOLD: "Hold"}
 
 
 def validate_starting_pot(value, allow_hold: bool, feedback_enabled: bool = True,
-                          incorrect_penalty: int | Decimal = 1, *, allow_decimal_penalty: bool = False) -> None:
-    if allow_decimal_penalty and isinstance(incorrect_penalty, Decimal):
-        if not incorrect_penalty.is_finite() or incorrect_penalty <= 0:
+                          incorrect_penalty: int | Decimal | Fraction = 1, *,
+                          allow_fractional_penalty: bool = False) -> None:
+    if allow_fractional_penalty and isinstance(incorrect_penalty, (Decimal, Fraction)):
+        if (isinstance(incorrect_penalty, Decimal) and not incorrect_penalty.is_finite()) or incorrect_penalty <= 0:
             raise ValueError('incorrect_penalty must be a positive finite dollar amount')
     elif type(incorrect_penalty) is not int or incorrect_penalty < 1:
         raise ValueError('incorrect_penalty must be a positive whole number of dollars')
