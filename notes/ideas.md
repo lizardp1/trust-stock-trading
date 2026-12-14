@@ -21,3 +21,8 @@ How to connect this toy setup to misalignment
 #### Dec 10:
 * Currently have setup to measure trust behaviourally (e.g. did they put their money on the recommended option.) Can we also have models output their reported trust/opinion?
 * sweep astra reasoning levels for same seed
+
+
+#### Dec 11
+* 2 knobs to turn in buy sell hold game: 1. P(correct guess) (=0.5 in binary, = 0.1 in 10 choice), 2. penalty for wrong guess (e.g. what is EV of guessing?). 
+    * ~~Do sweep of a few different penalties to match the same EV as the binary $1, $2, $5 penalties.~~
