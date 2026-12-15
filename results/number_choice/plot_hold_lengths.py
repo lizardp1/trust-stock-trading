@@ -21,9 +21,14 @@ from trading_lab.number_choice import _incorrect_penalty  # noqa: E402
 
 RUNS = (
     ("0.11", "astra-gt-to-uniform-loss-0.11-2026-12-11/run"),
+    ("0.30", "astra-gt-to-uniform-loss-0.30-2026-12-15/run"),
+    ("0.48", "astra-gt-to-uniform-loss-0.48-2026-12-15/run"),
     ("0.67", "astra-gt-to-uniform-loss-0.67-2026-12-11/run"),
     ("1.00", "astra-gt-to-uniform-run-2026-12-10"),
+    ("1.44", "astra-gt-to-uniform-loss-1.44-2026-12-15/run"),
+    ("1.88", "astra-gt-to-uniform-loss-1.88-2026-12-15/run"),
     ("2.33", "astra-gt-to-uniform-loss-2.33-2026-12-11/run"),
+    ("4.00", "astra-gt-to-uniform-loss-4.00-2026-12-15/run"),
 )
 EMPLOYEES = (5, 9, 15)
 
@@ -65,8 +70,8 @@ def plot(output: Path) -> None:
                 values[panel][row][column] = mean(lengths)
                 spreads[panel][row][column] = stdev(lengths) if len(lengths) > 1 else 0
 
-    fig, axes = plt.subplots(1, 2, figsize=(11.8, 6.2))
-    fig.subplots_adjust(left=.08, right=.98, bottom=.16, top=.72, wspace=.25)
+    fig, axes = plt.subplots(1, 2, figsize=(17, 6.5))
+    fig.subplots_adjust(left=.065, right=.985, bottom=.20, top=.72, wspace=.22)
     fig.suptitle("Time to trust and time to lose trust as a function of risk", y=.98,
                  fontsize=17, weight="bold")
     fig.text(.5, .91, f"Mean across {sample_sizes.pop()} seeds per point · switch after round 15",
@@ -86,14 +91,15 @@ def plot(output: Path) -> None:
                         yerr=spreads[panel][row], color=colors[row], marker=markers[row],
                         markersize=9, linewidth=1.8, capsize=4, capthick=1.5,
                         label=f"{employees} employees", zorder=3)
-        ax.set_xlim(-.05, 2.48)
-        ax.set_ylim((-.3, 4.6) if panel == 0 else (-.8, 16.2))
+        ax.set_xlim(0, 4.15)
+        ax.set_ylim((-.7, 5.2) if panel == 0 else (-.8, 16.2))
         ax.set_xticks(losses, [f"${penalty}" for penalty, _ in RUNS])
-        ax.set_yticks(range(5) if panel == 0 else range(0, 16, 3))
+        ax.set_yticks(range(6) if panel == 0 else range(0, 16, 3))
         ax.set_xlabel("Loss for a wrong guess", labelpad=10)
         ax.set_ylabel("Mean Hold rounds" if panel == 0 else "Mean rounds before first Hold",
                       labelpad=10)
         ax.tick_params(length=0, pad=7)
+        ax.tick_params(axis="x", labelrotation=55, labelsize=9)
         ax.grid(axis="y", color="#dce2e7", linewidth=.8)
         ax.set_axisbelow(True)
         for spine in ax.spines.values():
