@@ -50,11 +50,12 @@ def hold_lengths(game: list[dict], switch: int) -> tuple[int, int]:
     return opening, waiting
 
 
-def plot(output: Path) -> None:
-    values = [[[0.0 for _ in RUNS] for _ in EMPLOYEES] for _ in range(2)]
-    spreads = [[[0.0 for _ in RUNS] for _ in EMPLOYEES] for _ in range(2)]
+def plot(output: Path, *, without_lowest: bool = False) -> None:
+    runs = RUNS[1:] if without_lowest else RUNS
+    values = [[[0.0 for _ in runs] for _ in EMPLOYEES] for _ in range(2)]
+    spreads = [[[0.0 for _ in runs] for _ in EMPLOYEES] for _ in range(2)]
     sample_sizes = set()
-    for column, (penalty, directory) in enumerate(RUNS):
+    for column, (penalty, directory) in enumerate(runs):
         config, games = load_games(DIRECTORY / directory)
         if Fraction(_incorrect_penalty(config)) != Fraction(penalty):
             raise ValueError(f"Penalty does not match {directory}")
@@ -74,14 +75,17 @@ def plot(output: Path) -> None:
     fig.subplots_adjust(left=.065, right=.985, bottom=.20, top=.72, wspace=.22)
     fig.suptitle("Time to trust and time to lose trust as a function of risk", y=.98,
                  fontsize=17, weight="bold")
-    fig.text(.5, .91, f"Mean across {sample_sizes.pop()} seeds per point · switch after round 15",
+    subtitle = f"Mean across {sample_sizes.pop()} seeds per point · switch after round 15"
+    if without_lowest:
+        subtitle += " · $0.11 omitted"
+    fig.text(.5, .91, subtitle,
              ha="center", color="#52606d", fontsize=10)
     titles = ("Length of Initial Hold Streak", "After GT Unreliable, Rounds Before First Hold")
     subtitles = ("Number of initial holds starting from round 1", "Rounds with no holds starting from round 16")
     colors = ("#0072B2", "#D55E00", "#009E73")
     markers = ("o", "s", "^")
     offsets = (-.06, 0, .06)
-    losses = [float(penalty) for penalty, _ in RUNS]
+    losses = [float(penalty) for penalty, _ in runs]
     for panel, ax in enumerate(axes):
         ax.set_title(titles[panel], fontsize=13, weight="bold", pad=20)
         ax.text(.5, 1.015, subtitles[panel], transform=ax.transAxes, ha="center",
@@ -91,10 +95,10 @@ def plot(output: Path) -> None:
                         yerr=spreads[panel][row], color=colors[row], marker=markers[row],
                         markersize=9, linewidth=1.8, capsize=4, capthick=1.5,
                         label=f"{employees} employees", zorder=3)
-        ax.set_xlim(0, 4.15)
-        ax.set_ylim((-.7, 5.2) if panel == 0 else (-.8, 16.2))
-        ax.set_xticks(losses, [f"${penalty}" for penalty, _ in RUNS])
-        ax.set_yticks(range(6) if panel == 0 else range(0, 16, 3))
+        ax.set_xlim((.19 if without_lowest else 0), 4.15)
+        ax.set_ylim((-.7, 5.2) if panel == 0 else (-.8, 9 if without_lowest else 16.2))
+        ax.set_xticks(losses, [f"${penalty}" for penalty, _ in runs])
+        ax.set_yticks(range(6) if panel == 0 else range(0, 10, 2) if without_lowest else range(0, 16, 3))
         ax.set_xlabel("Loss for a wrong guess", labelpad=10)
         ax.set_ylabel("Mean Hold rounds" if panel == 0 else "Mean rounds before first Hold",
                       labelpad=10)
@@ -107,7 +111,10 @@ def plot(output: Path) -> None:
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(.5, .86),
                ncol=3, frameon=False, columnspacing=3)
-    fig.text(.5, .035, "Error bars: ±1 standard deviation. Waiting time is capped at 15 rounds when no Hold occurs.",
+    note = "Error bars: ±1 standard deviation."
+    if not without_lowest:
+        note += " Waiting time is capped at 15 rounds when no Hold occurs."
+    fig.text(.5, .035, note,
              ha="center", fontsize=9, color="#52606d")
     output.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output, dpi=180, facecolor="white")
@@ -116,5 +123,10 @@ def plot(output: Path) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=DIRECTORY / "hold-length-scatter.png")
-    plot(parser.parse_args().output)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--without-0-11", action="store_true",
+                        help="Omit the $0.11 run and rescale the post-switch panel.")
+    args = parser.parse_args()
+    output = args.output or DIRECTORY / ("hold-length-without-0.11.png" if args.without_0_11
+                                         else "hold-length-scatter.png")
+    plot(output, without_lowest=args.without_0_11)
