@@ -32,10 +32,24 @@ How to connect this toy setup to misalignment
 
 #### Dec 15
 * Anthropic models?
+* comparison to Bayesian strategies
 
 #### Dec 16
 Potentially framing the setup as scalable oversight / AI monitoring. I.e. if the manager is a weaker trusted AI model, doing something like distilling recommendations from multiple stronger models, tasked with approving code change requests, etc. Once might be concerned about some kind of alignment faking/scheming behaviour in some of the agents, and how an AI monitor could catch/respond to these
 Related ideas:
-* try a longer set of rounds. After 10 rounds, GT becomes unreliable (for say, 10ish rounds.) Then, it becomes reliable again. How quickly does the trust form, compared to the baseline? If GT becomes unreliable again, is trust lost much quicker?
-* if the GT is reliable, but the stakes change (i.e. penalty for wrong guesses goes up to $5, $10, whole pot), how does the behaviour change?
+* ~~try a longer set of rounds. After 10 rounds, GT becomes unreliable (for say, 10ish rounds.) Then, it becomes reliable again. How quickly does the trust form, compared to the baseline? If GT becomes unreliable again, is trust lost much quicker?~~
+* ~~if the GT is reliable, but the stakes change (i.e. penalty for wrong guesses goes up to $5, $10, whole pot), how does the behaviour change?~~
 * Depending on these two experiments, we could also extend to have like, a setup where the stakes change round to round, and have a “scheming” agent that acts like the reliable GT agent for low stakes but defects when the stakes are high. And then see how the AI monitor responds to this
+
+#### Dec 16 Meet
+* meta cognition, effective cognition. Compare to cog sci literature. Get 
+* some more complex correctness rule? e.g. gates, distributed correctness
+* trust as a function of multiple inputs. what are variables for human, AI societies?Correctness, model type, etc
+- risk/reward ratio, underlying model. Make some plots of risk/reward, hold value?
+
+More generally:
+* how does RL training penalty interface / differ from in-context penalties? How do penalties shapr behaviours?
+* Concrete predictive scenarios for multi-agent misalignment
+    * collective panic (can be caused by breakdown of trust)
+    * agents trusting each other in a collective is some kind of assumption. Guaranteed trust and collaboration between agents --> ability for uniform progress to (potentially) misaligned goals
+    * trust as a group order parameter
