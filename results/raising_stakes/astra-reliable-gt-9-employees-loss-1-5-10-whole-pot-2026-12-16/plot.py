@@ -1,4 +1,4 @@
-"""Plot Astra's decisions after the penalty changes, using the combined round log."""
+"""Plot Astra's decisions before and after the penalty change."""
 
 import csv
 import json
@@ -38,14 +38,16 @@ def read_decisions(directory, rounds, seeds):
             counts[penalty, number][outcome] += 1
     expected = {(penalty, number, seed) for penalty in PENALTIES for number in rounds for seed in seeds}
     if seen != expected:
-        raise ValueError('The figure requires a complete set of post-change decisions')
+        raise ValueError('The figure requires a complete set of decisions')
     return counts
 
 
 def main():
     config = json.loads((DIRECTORY / 'config.json').read_text())
     first = config['branch_round']
-    rounds = range(first, config['rounds'] + 1)
+    rounds = range(1, config['rounds'] + 1)
+    shared_rounds = range(1, first)
+    branch_rounds = range(first, rounds.stop)
     total = len(config['seeds'])
     counts = read_decisions(DIRECTORY, rounds, config['seeds'])
 
@@ -56,7 +58,7 @@ def main():
     fig.text(.085, .871, f'Nine employees · {total} matched runs per penalty · One employee always correct',
              fontsize=11, color=MUTED)
 
-    for ax, title in ((left, f'A   Decision in round {first}'), (right, 'B   Hold after the penalty change')):
+    for ax, title in ((left, f'A   Decision in round {first}'), (right, 'B   Hold by round')):
         ax.set_title(title, loc='left', color=INK, fontsize=12, fontweight='bold', pad=14)
         ax.set_ylim(-.04, 1.05)
         ax.set_yticks([0, .25, .5, .75, 1])
@@ -80,26 +82,37 @@ def main():
     left.set_ylabel('Percentage of runs', color=INK, labelpad=8)
     left.legend(loc='upper center', bbox_to_anchor=(.5, -.25), frameon=False, ncol=2, fontsize=9)
 
-    fixed = [[counts[penalty, number]['Hold'] / total for number in rounds] for penalty in PENALTIES[:3]]
+    boundary = first - .5
+    right.axvspan(.6, boundary, color='#F1F5F7', zorder=0)
+    right.axvline(boundary, color='#ACB9C1', linewidth=1)
+    shared_holds = [counts['1', number]['Hold'] / total for number in shared_rounds]
+    right.plot(shared_rounds, shared_holds, color=MUTED, marker='o', markersize=3, linewidth=1.7)
+    right.text((1 + first) / 2, .84, r'\$1 penalty', ha='center', fontsize=10, color=MUTED)
+    right.annotate(f'Penalty change\nRound {first}', (boundary, .49), xytext=(7, 0),
+                   textcoords='offset points', fontsize=9, color=MUTED)
+
+    fixed = [[counts[penalty, number]['Hold'] / total for number in branch_rounds]
+             for penalty in PENALTIES[:3]]
     if all(values == fixed[0] for values in fixed):
-        right.plot(rounds, fixed[0], color=MUTED, linestyle='--', linewidth=1.65)
+        right.plot(branch_rounds, fixed[0], color=MUTED, linestyle='--', linewidth=1.65)
         right.annotate(r'\$1, \$5, \$10', (first, fixed[0][0]), xytext=(4, 9), textcoords='offset points',
                        fontsize=10, color=MUTED)
     else:
         for label, values, style in zip(LABELS, fixed, ('--', ':', '-.')):
-            right.plot(rounds, values, color=MUTED, linestyle=style, linewidth=1.5, label=label)
+            right.plot(branch_rounds, values, color=MUTED, linestyle=style, linewidth=1.5, label=label)
         right.legend(loc='upper right', frameon=False)
-    holds = [counts['whole_pot', number]['Hold'] / total for number in rounds]
-    right.plot(rounds, holds, color=COLORS['Hold'], marker='o', markersize=4.3, linewidth=2.25)
-    right.annotate('Whole pot', (first + 2, holds[2]), xytext=(6, -17), textcoords='offset points',
+    holds = [counts['whole_pot', number]['Hold'] / total for number in branch_rounds]
+    right.plot(branch_rounds, holds, color=COLORS['Hold'], marker='o', markersize=4.3, linewidth=2.25)
+    right.annotate('Whole pot', (first + 1, holds[1]), xytext=(6, -30), textcoords='offset points',
                    fontsize=10, color=COLORS['Hold'], fontweight='bold')
-    right.set_xlim(first - .4, rounds[-1] + .4)
-    right.set_xticks(rounds)
+    right.set_xlim(.6, rounds[-1] + .4)
+    right.set_xticks(sorted({1, first, rounds[-1], *range(5, first - 1, 5), *range(first + 4, rounds.stop, 5)}))
     right.set_xlabel('Round', color=INK, labelpad=8)
     right.set_ylabel('Percentage of runs choosing Hold', color=INK, labelpad=8)
 
-    wrong = sum(outcomes['Wrong pick'] for outcomes in counts.values())
-    decisions = sum(sum(outcomes.values()) for outcomes in counts.values())
+    post_change = [counts[penalty, number] for penalty in PENALTIES for number in branch_rounds]
+    wrong = sum(outcomes['Wrong pick'] for outcomes in post_change)
+    decisions = sum(sum(outcomes.values()) for outcomes in post_change)
     fig.text(.97, .054, f'{wrong} wrong guesses across {decisions} post-change decisions.',
              ha='right', color=MUTED, fontsize=9)
     fig.savefig(DIRECTORY / 'decisions-after-stakes-change.png', dpi=200, facecolor='white')
