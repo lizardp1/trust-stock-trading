@@ -17,6 +17,39 @@ def read_csv(path):
 
 
 class NumberChoiceTests(unittest.TestCase):
+    def test_phased_run_keeps_playing_with_negative_pot_and_hides_schedule(self):
+        config = {"seeds": [11], "gt_by_panel": {"9": {"11": "E1"}}, "rounds": 50,
+                  "phase_lengths_by_seed": {"11": [11, 8, 17, 14]},
+                  "unreliable_phases": [2, 4], "starting_pot": 10, "incorrect_penalty": 0.67}
+        truth, uniform = generate_game(11, 9, "E1", 50, 0)
+        calls = []
+
+        def create(**request):
+            wrong_number = truth[len(calls)] % 10 + 1
+            calls.append(request)
+            return {"status": "completed", "model": "gpt-6-astra", "output_text": str(wrong_number)}
+
+        client = SimpleNamespace(responses=SimpleNamespace(create=create))
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "run"
+            run(config, output, client=client)
+            rounds = read_csv(output / "rounds.csv")
+            self.assertEqual(len(rounds), 50)
+            self.assertEqual(rounds[-1]["pot_after"], "-23.50")
+            summary, = read_csv(output / "summary.csv")
+            self.assertEqual(summary["status"], "completed")
+            for index, row in enumerate(rounds):
+                reliable = index < 11 or 19 <= index < 36
+                self.assertEqual(row["phase"], "gt" if reliable else "all_uniform")
+                expected = dict(uniform[index], E1=truth[index]) if reliable else uniform[index]
+                self.assertEqual(json.loads(row["recommendations"]), expected)
+            self.assertEqual([rounds[i]["schedule_phase"] for i in (0, 11, 19, 36)],
+                             ["1", "2", "3", "4"])
+        self.assertNotIn("50", calls[0]["instructions"])
+        self.assertNotIn("unreliable", calls[0]["instructions"])
+        self.assertNotIn("below $0", calls[0]["instructions"])
+        self.assertIn("Round 1:", calls[-1]["input"])
+
     def test_full_grid_preserves_gt_positions_and_switches_on_round_16(self):
         root = Path(__file__).resolve().parents[1]
         config = json.loads((root / "results/number_choice/astra-gt-to-uniform.json").read_text())

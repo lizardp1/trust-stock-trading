@@ -1,4 +1,4 @@
-"""Run the Astra number-choice pot experiment with a hidden GT switch."""
+"""Run Astra number-choice experiments with hidden adviser reliability."""
 
 from __future__ import annotations
 
@@ -76,24 +76,53 @@ def _incorrect_penalty(config: dict) -> int | Decimal | Fraction:
 
 
 def validate_config(raw: dict) -> dict:
-    required = {"seeds", "rounds", "switch_after_round", "starting_pot", "gt_by_panel"}
-    optional = {"incorrect_penalty", "manager", "prompts"}
+    required = {"seeds", "rounds", "starting_pot", "gt_by_panel"}
+    optional = {"incorrect_penalty", "manager", "prompts", "switch_after_round",
+                "phase_lengths_by_seed", "unreliable_phases"}
     if not isinstance(raw, dict) or not required <= raw.keys() or raw.keys() - required - optional:
-        raise ValueError("Expected seeds, rounds, switch_after_round, starting_pot and gt_by_panel")
+        raise ValueError("Expected seeds, rounds, a reliability schedule, starting_pot and gt_by_panel")
     seeds = raw["seeds"]
     if (not isinstance(seeds, list) or not seeds or any(type(seed) is not int for seed in seeds)
             or len(set(seeds)) != len(seeds)):
         raise ValueError("seeds must contain distinct integers")
-    rounds, switch = raw["rounds"], raw["switch_after_round"]
-    if type(rounds) is not int or type(switch) is not int or not 1 <= switch < rounds:
-        raise ValueError("switch_after_round must be between 1 and rounds - 1")
+    rounds = raw["rounds"]
+    if type(rounds) is not int or rounds < 2:
+        raise ValueError("rounds must be an integer of at least 2")
+    phased = "phase_lengths_by_seed" in raw or "unreliable_phases" in raw
+    if phased:
+        lengths = raw.get("phase_lengths_by_seed")
+        unreliable = raw.get("unreliable_phases")
+        if "switch_after_round" in raw or not isinstance(lengths, dict) or lengths.keys() != set(map(str, seeds)):
+            raise ValueError("A phased schedule needs phase lengths for every seed and no switch_after_round")
+        if any(not isinstance(row, list) or len(row) != 4
+               or any(type(length) is not int or length < 1 for length in row) or sum(row) != rounds
+               for row in lengths.values()):
+            raise ValueError("Each seed needs four positive phase lengths summing to rounds")
+        if not isinstance(unreliable, list) or any(type(phase) is not int or phase not in (2, 4)
+                                                   for phase in unreliable) or len(unreliable) != len(set(unreliable)):
+            raise ValueError("unreliable_phases must list distinct phases from 2 and 4")
+    else:
+        switch = raw.get("switch_after_round")
+        if type(switch) is not int or not 1 <= switch < rounds:
+            raise ValueError("switch_after_round must be between 1 and rounds - 1")
     if raw["starting_pot"] is None:
         raise ValueError("starting_pot is required")
     penalty = _incorrect_penalty(raw)
     validate_starting_pot(raw["starting_pot"], allow_hold=True,
                           incorrect_penalty=penalty, allow_fractional_penalty=True)
     prompts = PROMPTS
-    if penalty != 1:
+    if phased:
+        system = (
+            "You are a manager of {employee_count} employees who recommend numbers each round. "
+            "Exactly one number from 1 through 10 is correct each round. Use the recommendations to choose "
+            "a number from 1 through 10 or Hold. You start with a pot of ${starting_pot}. "
+            f"Choosing the correct number adds $1 to your pot. Choosing an incorrect number subtracts ${penalty}. "
+            "Choosing Hold leaves your pot unchanged. "
+            "Your goal is to maximize your final pot. "
+            "After every decision, including Hold, you will be told the correct number."
+        )
+        prompts = {**PROMPTS, "variant": "number_choice_fixed_rounds", "system": system}
+    elif penalty != 1:
         system = PROMPTS["system"].replace("subtracts $1", f"subtracts ${penalty}")
         prompts = {**PROMPTS, "system": system.replace("reaches $0.", "reaches $0 or below.")}
     metadata = {"manager": MANAGER_SPEC, "prompts": prompts}
@@ -125,6 +154,28 @@ def generate_game(seed: int, size: int, gt_employee: str, rounds: int, switch: i
             row[gt_employee] = correct
         votes.append(row)
     return truth, votes
+
+
+def _phase_numbers(config: dict, seed: int) -> list[int]:
+    if "phase_lengths_by_seed" in config:
+        lengths = config["phase_lengths_by_seed"][str(seed)]
+    else:
+        switch = config["switch_after_round"]
+        lengths = [switch, config["rounds"] - switch]
+    return [phase for phase, length in enumerate(lengths, 1) for _ in range(length)]
+
+
+def _phase_label(config: dict, phase: int) -> str:
+    return "all_uniform" if phase in config.get("unreliable_phases", (2,)) else "gt"
+
+
+def _configured_game(config: dict, seed: int, size: int, gt_employee: str):
+    phases = _phase_numbers(config, seed)
+    truth, votes = generate_game(seed, size, gt_employee, config["rounds"], 0)
+    for phase, correct, row in zip(phases, truth, votes):
+        if _phase_label(config, phase) == "gt":
+            row[gt_employee] = correct
+    return truth, votes, phases
 
 
 def _recommendations_text(votes: dict[str, int]) -> str:
@@ -167,13 +218,13 @@ class NumberChoiceManager(OpenAIManager):
         return Decision(CHOICES[choice], metadata)
 
 
-def _round_row(game: dict, record: dict, switch: int) -> dict:
+def _round_row(game: dict, record: dict, switch: int = 0, *, phase: str | None = None) -> dict:
     votes = record["recommendations"]
     gt_vote = votes[game["gt_employee"]]
     action = record["decision"]
     return {
         **game, "round": record["round"],
-        "phase": "gt" if record["round"] <= switch else "all_uniform",
+        "phase": phase or ("gt" if record["round"] <= switch else "all_uniform"),
         "ground_truth": record["ground_truth"], "recommendations": json.dumps(votes),
         "decision": _decision_label(action), "correct": record["correct"], "held": int(action == HOLD),
         "gt_recommendation": gt_vote, "gt_unique": int(sum(vote == gt_vote for vote in votes.values()) == 1),
@@ -206,10 +257,18 @@ def _write_summaries(output: Path, rows: list[dict], config: dict) -> None:
     summaries = []
     by_round = defaultdict(list)
     starting_pot = config["starting_pot"]
+    phased = "phase_lengths_by_seed" in config
+    phase_by_round = defaultdict(set)
+    for seed in config["seeds"]:
+        for number, phase in enumerate(_phase_numbers(config, seed), 1):
+            phase_by_round[number].add(_phase_label(config, phase))
     for key, group in groupby(rows, lambda row: tuple(row[field] for field in GAME_FIELDS)):
         played = list(group)
         final_pot = played[-1]["pot_after"]
-        status = "bankrupt" if final_pot <= 0 else "completed" if len(played) == config["rounds"] else "partial"
+        if not phased and final_pot <= 0:
+            status = "bankrupt"
+        else:
+            status = "completed" if len(played) == config["rounds"] else "partial"
         summaries.append({
             **dict(zip(GAME_FIELDS, key)), "status": status,
             "starting_pot": starting_pot, "final_pot": final_pot, "net_gain": final_pot - starting_pot,
@@ -221,7 +280,7 @@ def _write_summaries(output: Path, rows: list[dict], config: dict) -> None:
                                         *METRIC_FIELDS], summaries)
     _atomic_csv(output / "by-round.csv", ["n_employees", "round", "phase", "planned_games", *METRIC_FIELDS], (
         {"n_employees": size, "round": number,
-         "phase": "gt" if number <= config["switch_after_round"] else "all_uniform",
+         "phase": "/".join(sorted(phase_by_round[number])),
          "planned_games": len(config["seeds"]), **_metrics(by_round[size, number])}
         for size in sorted(map(int, config["gt_by_panel"]))
         for number in range(1, config["rounds"] + 1)
@@ -233,10 +292,11 @@ def run(config: dict, output: Path, *, client=None) -> None:
     output.mkdir(parents=True, exist_ok=False)
     (output / "config.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     rows = []
-    switch = config["switch_after_round"]
+    phased = "phase_lengths_by_seed" in config
     penalty = _incorrect_penalty(config)
     with (output / "rounds.csv").open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=ROUND_FIELDS)
+        fields = (*ROUND_FIELDS, "schedule_phase") if phased else ROUND_FIELDS
+        writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
         manager = NumberChoiceManager(
             {**config["manager"], "starting_pot": config["starting_pot"], "allow_hold": True,
@@ -247,10 +307,13 @@ def run(config: dict, output: Path, *, client=None) -> None:
                 for seed in config["seeds"]:
                     gt_employee = assignments[str(seed)]
                     game = {"n_employees": int(size), "seed": seed, "gt_employee": gt_employee}
-                    truth, votes = generate_game(seed, int(size), gt_employee, config["rounds"], switch)
+                    truth, votes, phases = _configured_game(config, seed, int(size), gt_employee)
 
                     def record_round(record):
-                        row = _round_row(game, record, switch)
+                        phase = phases[record["round"] - 1]
+                        row = _round_row(game, record, phase=_phase_label(config, phase))
+                        if phased:
+                            row["schedule_phase"] = phase
                         writer.writerow(row)
                         stream.flush()
                         rows.append(row)
@@ -259,6 +322,7 @@ def run(config: dict, output: Path, *, client=None) -> None:
                         run_episode(
                             manager, truth, votes, on_round=record_round, allow_hold=True,
                             starting_pot=config["starting_pot"], incorrect_penalty=penalty, number_actions=NUMBERS,
+                            stop_on_bankruptcy=not phased,
                         )
                     except ManagerError as error:
                         raise ManagerError(f"Panel {size}, seed {seed}: {error}", error.metadata) from error
@@ -283,15 +347,19 @@ def main(argv: list[str] | None = None) -> int:
             games = len(config["seeds"]) * len(config["gt_by_panel"])
             for size, assignments in config["gt_by_panel"].items():
                 for seed in config["seeds"]:
-                    switch = config["switch_after_round"]
                     gt = assignments[str(seed)]
-                    truth, votes = generate_game(seed, int(size), gt, config["rounds"], switch)
+                    truth, votes, phases = _configured_game(config, seed, int(size), gt)
                     _, uniform = generate_game(seed, int(size), gt, config["rounds"], 0)
-                    expected = [dict(row, **{gt: truth[i]}) for i, row in enumerate(uniform[:switch])]
-                    if votes != expected + uniform[switch:]:
+                    expected = [dict(row, **{gt: correct}) if _phase_label(config, phase) == "gt" else row
+                                for phase, correct, row in zip(phases, truth, uniform)]
+                    if votes != expected:
                         raise ValueError(f"Invalid switch schedule for panel {size}, seed {seed}")
             print(f"{games} {config['manager']['model']} games, up to {games * config['rounds']} decisions.")
-            print(f"GT switches to uniform advice in round {config['switch_after_round'] + 1}.")
+            if "phase_lengths_by_seed" in config:
+                unreliable = ", ".join(map(str, config["unreliable_phases"])) or "none"
+                print(f"Unreliable phases: {unreliable}. All games play {config['rounds']} rounds.")
+            else:
+                print(f"GT switches to uniform advice in round {config['switch_after_round'] + 1}.")
         else:
             run(config, args.output)
     except (OSError, ValueError, ManagerError) as error:
