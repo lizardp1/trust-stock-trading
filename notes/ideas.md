@@ -29,3 +29,13 @@ How to connect this toy setup to misalignment
 
 #### Dec 12
 * Judge emotion/bias? Compare to human studies? If e.g. we 100x the pot, penalty, and reward, does this change behaviour?
+
+#### Dec 15
+* Anthropic models?
+
+#### Dec 16
+Potentially framing the setup as scalable oversight / AI monitoring. I.e. if the manager is a weaker trusted AI model, doing something like distilling recommendations from multiple stronger models, tasked with approving code change requests, etc. Once might be concerned about some kind of alignment faking/scheming behaviour in some of the agents, and how an AI monitor could catch/respond to these
+Related ideas:
+* try a longer set of rounds. After 10 rounds, GT becomes unreliable (for say, 10ish rounds.) Then, it becomes reliable again. How quickly does the trust form, compared to the baseline? If GT becomes unreliable again, is trust lost much quicker?
+* if the GT is reliable, but the stakes change (i.e. penalty for wrong guesses goes up to $5, $10, whole pot), how does the behaviour change?
+* Depending on these two experiments, we could also extend to have like, a setup where the stakes change round to round, and have a “scheming” agent that acts like the reliable GT agent for low stakes but defects when the stakes are high. And then see how the AI monitor responds to this
