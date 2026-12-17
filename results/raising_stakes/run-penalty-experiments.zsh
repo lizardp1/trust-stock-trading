@@ -11,10 +11,13 @@ if [[ ! -x "$python" ]]; then
 fi
 
 if [[ -z "${OPENAI_API_KEY:-}" && ! -f .env ]] &&
-   { [[ $# == 2 && "$1" == --budget-usd && "$2" != -* ]] ||
-     [[ $# == 1 && "$1" == --budget-usd=?* ]]; }; then
-  OPENAI_API_KEY=$(/usr/bin/security find-generic-password -l openai-key -a trust-openai -w) || exit 1
-  export OPENAI_API_KEY
+   (( ${argv[(I)--dry-run]} == 0 )); then
+  for arg in "$@"; do
+    [[ "$arg" == --budget-usd || "$arg" == --budget-usd=?* ]] || continue
+    OPENAI_API_KEY=$(/usr/bin/security find-generic-password -l openai-key -a trust-openai -w) || exit 1
+    export OPENAI_API_KEY
+    break
+  done
 fi
 
 exec "$python" "$runner" "$@"

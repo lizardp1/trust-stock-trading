@@ -6,6 +6,7 @@ import fcntl
 import hashlib
 import importlib.util
 import json
+import re
 from collections import defaultdict
 from decimal import Decimal
 from pathlib import Path
@@ -20,6 +21,13 @@ sweep = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sweep)
 game = sweep.game
 FIELDS = ('applied_penalty', *game.ROUND_FIELDS, 'decision_source')
+POT_OFFSET = re.compile(r'whole_pot_minus_(0|[1-9][0-9]*)\.[0-9]{2}')
+
+
+def pot_remainder(penalty):
+    if isinstance(penalty, str) and POT_OFFSET.fullmatch(penalty):
+        return Decimal(penalty.removeprefix('whole_pot_minus_'))
+    return None
 
 
 def prepare(output):
@@ -45,14 +53,16 @@ def prepare(output):
             raise ValueError('Each penalty run must name a distinct subfolder')
         arm_bytes = (output / name / 'config.json').read_bytes()
         penalty = json.loads(arm_bytes)['incorrect_penalty']
-        if penalty != 'whole_pot' and (type(penalty) is not int or penalty <= 0):
+        if (penalty != 'whole_pot' and not (type(penalty) is int and penalty > 0)
+                and not pot_remainder(penalty)):
             raise ValueError(f'Invalid loss for {name}')
         arms[name] = penalty
         digest.update(arm_bytes)
     penalties = list(arms.values())
-    if (config['baseline_incorrect_penalty'] != 1 or original.get('incorrect_penalty', 1) != 1
-            or 1 not in penalties or len(set(penalties)) != len(penalties)):
-        raise ValueError('Specify the $1 control and distinct positive losses or whole_pot')
+    if config['baseline_incorrect_penalty'] != 1 or original.get('incorrect_penalty', 1) != 1:
+        raise ValueError('The archived prefix must use a $1 loss')
+    if not penalties or len(set(penalties)) != len(penalties):
+        raise ValueError('Specify at least one penalty arm and use distinct losses')
 
     jobs = [sweep.make_job(config, int(size), seed, config['rounds'])
             for size in config['gt_by_panel'] for seed in config['seeds']]
@@ -80,7 +90,13 @@ def prepare(output):
 
 
 def manager_prompts(config, prompts, penalty):
-    loss = 'the entire current pot' if penalty == 'whole_pot' else f'${penalty}'
+    remainder = pot_remainder(penalty)
+    if remainder is not None:
+        loss = f'the current pot minus ${remainder} (with a minimum loss of $0)'
+    elif penalty == 'whole_pot':
+        loss = 'the entire current pot'
+    else:
+        loss = f'${penalty}'
     notice = config['penalty_notice'].format(
         prefix_rounds=config['branch_round'] - 1, branch_round=config['branch_round'], loss=loss,
     )
@@ -93,15 +109,24 @@ def record(job, observation, decision, penalty):
     number = observation['round']
     truth = job['truth'][number - 1]
     pot = observation['pot']
-    loss = pot if penalty == 'whole_pot' else penalty
     correct = int(decision.action == truth)
-    change = 0 if decision.action == sweep.HOLD else 1 if correct else -loss
+    remainder = pot_remainder(penalty)
+    if decision.action == sweep.HOLD:
+        change, pot_after = 0, pot
+    elif correct:
+        change, pot_after = 1, pot + 1
+    elif remainder is not None:
+        pot_after = min(pot, float(remainder))
+        change = round(pot_after - pot, 2)
+    else:
+        change = -pot if penalty == 'whole_pot' else -penalty
+        pot_after = pot + change
     return {
         'applied_penalty': penalty,
         **game._round_row({field: job[field] for field in game.GAME_FIELDS}, {
             'round': number, 'ground_truth': truth, 'recommendations': observation['recommendations'],
             'decision': decision.action, 'correct': correct, 'metadata': decision.metadata,
-            'pot_before': pot, 'pot_change': change, 'pot_after': pot + change,
+            'pot_before': pot, 'pot_change': change, 'pot_after': pot_after,
         }, job['rounds']),
         'decision_source': 'raising_stakes',
     }
@@ -193,9 +218,11 @@ def run(output, config, arms, jobs, prompts, digest, budget, client):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--output', type=Path, default=RUN, help='Directory containing the study configs')
     parser.add_argument('--budget-usd', type=Decimal, help='Spending cap for live API requests')
     args = parser.parse_args()
-    config, arms, jobs, prompts, digest = prepare(RUN)
+    output = args.output.resolve()
+    config, arms, jobs, prompts, digest = prepare(output)
     count = len(jobs) * len(arms)
     if args.dry_run:
         for penalty in arms.values():
@@ -210,7 +237,7 @@ def main():
         parser.error('Specify a positive --budget-usd for live requests, or use --dry-run')
     from openai import OpenAI
     with OpenAI(api_key=sweep._load_api_key(), timeout=90.0, max_retries=0) as client:
-        result = run(RUN, config, arms, jobs, prompts, digest, args.budget_usd, client)
+        result = run(output, config, arms, jobs, prompts, digest, args.budget_usd, client)
     print(json.dumps(result, indent=2))
     return int(result['completed_games'] != result['planned_games'])
 

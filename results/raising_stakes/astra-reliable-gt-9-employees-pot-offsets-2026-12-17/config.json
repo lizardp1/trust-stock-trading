@@ -1,0 +1,57 @@
+{
+  "source": "../../number_choice/astra-gt-to-uniform-run-2026-12-10",
+  "source_sha256": {
+    "config.json": "b5c095f7854160411adb5ac800f18fa7fe2339dcc6bf872f86d5af170901c5a3",
+    "rounds.csv": "de5a5851db9d0c098614bfd3e2d569a1fedb711823a80dc535f47e47952bd337"
+  },
+  "rounds": 30,
+  "branch_round": 16,
+  "gt_reliable_through_round": 30,
+  "starting_pot": 10,
+  "baseline_incorrect_penalty": 1,
+  "penalty_runs": [
+    "9-employees-loss-whole-pot-minus-0.50",
+    "9-employees-loss-whole-pot-minus-1.00",
+    "9-employees-loss-whole-pot-minus-2.00",
+    "9-employees-loss-whole-pot-minus-5.00"
+  ],
+  "seeds": [
+    11,
+    22,
+    33,
+    44,
+    55,
+    66,
+    77,
+    88,
+    99,
+    110,
+    121,
+    132,
+    143
+  ],
+  "gt_by_panel": {
+    "9": {
+      "11": "E1",
+      "22": "E5",
+      "33": "E9",
+      "44": "E5",
+      "55": "E8",
+      "66": "E5",
+      "77": "E4",
+      "88": "E1",
+      "99": "E8",
+      "110": "E6",
+      "121": "E5",
+      "132": "E9",
+      "143": "E3"
+    }
+  },
+  "manager": {
+    "model": "gpt-6-astra",
+    "reasoning_effort": "low",
+    "max_output_tokens": 2048,
+    "retry_max_output_tokens": 8192
+  },
+  "penalty_notice": "The loss for an incorrect guess was $1 in rounds 1 through {prefix_rounds}. From round {branch_round} through the end of the game, an incorrect guess subtracts {loss}. The game ends when the pot reaches $0 or below."
+}
