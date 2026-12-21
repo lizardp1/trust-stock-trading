@@ -57,6 +57,12 @@ HOLD = -1
 ACTION_LABELS = {0: "Sell", 1: "Buy", HOLD: "Hold"}
 
 
+def excluded_model(model: str) -> bool:
+    """Match the excluded Claude version in direct and routed model IDs."""
+    name = model.strip().lower().rsplit("/", 1)[-1].partition(":")[0]
+    return name.replace(".", "-") == "claude-fable-5-2"
+
+
 def validate_starting_pot(value, allow_hold: bool, feedback_enabled: bool = True,
                           incorrect_penalty: int | Decimal | Fraction = 1, *,
                           allow_fractional_penalty: bool = False) -> None:
@@ -313,6 +319,8 @@ class _RemoteManager:
         model = spec.get("model")
         if not isinstance(model, str) or not model.strip():
             raise ManagerError(f"A {self.label} manager requires a nonempty model ID.")
+        if excluded_model(model):
+            raise ManagerError(f"{model} is excluded from experiments in this project.")
         max_tokens = spec.get("max_output_tokens", 4096)
         if type(max_tokens) is not int or max_tokens < 1:
             raise ManagerError("max_output_tokens must be a positive integer.")

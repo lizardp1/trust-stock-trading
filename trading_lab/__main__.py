@@ -16,7 +16,7 @@ from . import __version__
 from .analysis import RAW_ROUND_FIELDS, POT_FIELDS, write_analysis
 from .experiment import (fixed_correct_count, generate_data, parse_employee, probability, replace_gt, run_episode,
                          shuffle_strategy_sources, validate_shuffle_sources)
-from .managers import make_manager, prompt_manifest, validate_starting_pot
+from .managers import excluded_model, make_manager, prompt_manifest, validate_starting_pot
 
 
 REMOTE_MANAGER_KINDS = ("openai", "anthropic", "openrouter")
@@ -107,7 +107,9 @@ def validate_config(raw: dict) -> dict:
         if "retry_max_output_tokens" in spec and kind != "openai":
             raise ValueError("retry_max_output_tokens is only supported for openai managers")
         if kind in REMOTE_MANAGER_KINDS:
-            _name(spec.get("model"), "model")
+            model = _name(spec.get("model"), "model")
+            if excluded_model(model):
+                raise ValueError(f"{model} is excluded from experiments in this project.")
             tokens = spec.get("max_output_tokens", 4096)
             if type(tokens) is not int or tokens < 1:
                 raise ValueError("max_output_tokens must be a positive integer")

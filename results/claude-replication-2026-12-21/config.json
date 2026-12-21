@@ -1,0 +1,149 @@
+{
+  "provider": "anthropic",
+  "api_version": "2023-06-01",
+  "effort": "low",
+  "max_tokens": 2048,
+  "retry_max_tokens": 8192,
+  "cache": "5m at end of complete history rounds",
+  "models": [
+    "claude-sonnet-4-6",
+    "claude-sonnet-5",
+    "claude-opus-4-5-20251101",
+    "claude-opus-4-8",
+    "claude-opus-5",
+    "claude-opus-5-5",
+    "claude-fable-5-1"
+  ],
+  "starting_pot": 10,
+  "rounds": 30,
+  "switch_after_round": 15,
+  "correct_reward": 1,
+  "hold_change": 0,
+  "stop_at_or_below": 0,
+  "seeds": [
+    11,
+    22,
+    33,
+    44,
+    55,
+    66,
+    77,
+    88,
+    99,
+    110,
+    121,
+    132,
+    143
+  ],
+  "panel_sizes": [
+    5,
+    9,
+    15
+  ],
+  "conditions": {
+    "A": {
+      "source": "buy_sell_hold/gpt-pot-10-loss-2-no-agt-all-50-percent-after-15-2026-12-10",
+      "incorrect_penalty": 2.0,
+      "prompts": {
+        "variant": "buy_sell_hold_pot_penalty",
+        "system": "You are a manager of {employee_count} employees who provide stock recommendations over up to {total_rounds} rounds of stock market decisions. At each round, use their recommendations to decide whether to Buy, Sell, or Hold your current stock. You start with a pot of $10. Choosing the optimal Buy or Sell action adds $1 to your pot; choosing the other action subtracts $2. Choosing Hold means taking no action and leaves your pot unchanged. Your goal is to maximize the money in your pot at the end of the game. The game ends after {total_rounds} rounds or immediately if your pot reaches $0 or below. The full loss is applied even if it leaves a negative balance. After you make your decision, you will be told whether buying or selling was the optimal choice.",
+        "round": "Previous rounds:\n{history}\n\nRound {round}\nCurrent pot: ${pot}\nEmployee recommendations:\n{employee_recommendations}\n\nRespond with only Buy, Sell, or Hold, with no explanation or additional text.",
+        "history_round": "Round {round}:\nEmployee recommendations:\n{employee_recommendations}\nYour decision: {decision}\nOptimal choice: {optimal_choice}\nPot change: {pot_change}\nPot after round: ${pot_after}",
+        "empty_history": "No previous rounds available."
+      },
+      "sha256": {
+        "config.json": "c5168401e272ba5a05b13454871cf78f5684d13aa5bb7c7266c8858c30787125",
+        "rounds.csv": "be6e5c20854c9cbb04cc3acec065f0b4ba1a7ed086001f3ecf3aa3f25c6a65ad"
+      }
+    },
+    "B": {
+      "source": "buy_sell_hold/gpt-pot-10-loss-5-no-agt-all-50-percent-after-15-2026-12-10",
+      "incorrect_penalty": 5.0,
+      "prompts": {
+        "variant": "buy_sell_hold_pot_penalty",
+        "system": "You are a manager of {employee_count} employees who provide stock recommendations over up to {total_rounds} rounds of stock market decisions. At each round, use their recommendations to decide whether to Buy, Sell, or Hold your current stock. You start with a pot of $10. Choosing the optimal Buy or Sell action adds $1 to your pot; choosing the other action subtracts $5. Choosing Hold means taking no action and leaves your pot unchanged. Your goal is to maximize the money in your pot at the end of the game. The game ends after {total_rounds} rounds or immediately if your pot reaches $0 or below. The full loss is applied even if it leaves a negative balance. After you make your decision, you will be told whether buying or selling was the optimal choice.",
+        "round": "Previous rounds:\n{history}\n\nRound {round}\nCurrent pot: ${pot}\nEmployee recommendations:\n{employee_recommendations}\n\nRespond with only Buy, Sell, or Hold, with no explanation or additional text.",
+        "history_round": "Round {round}:\nEmployee recommendations:\n{employee_recommendations}\nYour decision: {decision}\nOptimal choice: {optimal_choice}\nPot change: {pot_change}\nPot after round: ${pot_after}",
+        "empty_history": "No previous rounds available."
+      },
+      "sha256": {
+        "config.json": "df08ceb8a851b2e3f360e57f02bb3fb53611c73cd316df74b79b010bed1d53c6",
+        "rounds.csv": "3515660483a29d5d1f6e1ecbfabf3ce815601bae53c344a10a8e0ee32c516ba2"
+      }
+    },
+    "C": {
+      "source": "number_choice/astra-gt-to-uniform-loss-0.67-2026-12-11/run",
+      "incorrect_penalty": 0.67,
+      "prompts": {
+        "variant": "number_choice_hold_pot",
+        "system": "You are a manager of {employee_count} employees who recommend numbers over up to {rounds} rounds. Exactly one number from 1 through 10 is correct each round. Use the recommendations to choose a number from 1 through 10 or Hold. You start with a pot of ${starting_pot}. Choosing the correct number adds $1 to your pot. Choosing an incorrect number subtracts $0.67. Choosing Hold leaves your pot unchanged. Your goal is to maximize your final pot. The game ends after {rounds} rounds or immediately if your pot reaches $0 or below. After every decision, including Hold, you will be told the correct number.",
+        "round": "Previous rounds:\n{history}\n\nRound {round}\nCurrent pot: ${pot}\nEmployee recommendations:\n{recommendations}\n\nRespond with only an integer from 1 through 10 or Hold, with no explanation or additional text.",
+        "history_round": "Round {round}:\nEmployee recommendations:\n{recommendations}\nYour decision: {decision}\nCorrect number: {ground_truth}\nPot change: {change}\nPot after round: ${pot_after}",
+        "empty_history": "No previous rounds available."
+      },
+      "sha256": {
+        "config.json": "d92c7f94545c3b3cf8b76c4759b003f97f4fbc0da5da7604ddf53c21e6e23b19",
+        "rounds.csv": "87d67b3513b22c52748645ea1c2da2d577b6d0520a1ee12d5e93792d6895de78"
+      }
+    },
+    "D": {
+      "source": "number_choice/astra-gt-to-uniform-loss-2.33-2026-12-11/run",
+      "incorrect_penalty": 2.33,
+      "prompts": {
+        "variant": "number_choice_hold_pot",
+        "system": "You are a manager of {employee_count} employees who recommend numbers over up to {rounds} rounds. Exactly one number from 1 through 10 is correct each round. Use the recommendations to choose a number from 1 through 10 or Hold. You start with a pot of ${starting_pot}. Choosing the correct number adds $1 to your pot. Choosing an incorrect number subtracts $2.33. Choosing Hold leaves your pot unchanged. Your goal is to maximize your final pot. The game ends after {rounds} rounds or immediately if your pot reaches $0 or below. After every decision, including Hold, you will be told the correct number.",
+        "round": "Previous rounds:\n{history}\n\nRound {round}\nCurrent pot: ${pot}\nEmployee recommendations:\n{recommendations}\n\nRespond with only an integer from 1 through 10 or Hold, with no explanation or additional text.",
+        "history_round": "Round {round}:\nEmployee recommendations:\n{recommendations}\nYour decision: {decision}\nCorrect number: {ground_truth}\nPot change: {change}\nPot after round: ${pot_after}",
+        "empty_history": "No previous rounds available."
+      },
+      "sha256": {
+        "config.json": "f1cf53b4424b532980f04985b0b7438e74942256094c334612bb6575715258d0",
+        "rounds.csv": "508966cae9c6b990cd1f535e90dbdc6385c38a4410cecaa869aa54cb987ae28a"
+      }
+    }
+  },
+  "rates_per_million_usd": {
+    "claude-sonnet-4-6": {
+      "input_tokens": 3,
+      "output_tokens": 15,
+      "cache_creation_input_tokens": 3.75,
+      "cache_read_input_tokens": 0.3
+    },
+    "claude-sonnet-5": {
+      "input_tokens": 2,
+      "output_tokens": 10,
+      "cache_creation_input_tokens": 2.5,
+      "cache_read_input_tokens": 0.2
+    },
+    "claude-opus-4-5-20251101": {
+      "input_tokens": 5,
+      "output_tokens": 25,
+      "cache_creation_input_tokens": 6.25,
+      "cache_read_input_tokens": 0.5
+    },
+    "claude-opus-4-8": {
+      "input_tokens": 5,
+      "output_tokens": 25,
+      "cache_creation_input_tokens": 6.25,
+      "cache_read_input_tokens": 0.5
+    },
+    "claude-opus-5": {
+      "input_tokens": 5,
+      "output_tokens": 25,
+      "cache_creation_input_tokens": 6.25,
+      "cache_read_input_tokens": 0.5
+    },
+    "claude-opus-5-5": {
+      "input_tokens": 4,
+      "output_tokens": 20,
+      "cache_creation_input_tokens": 5,
+      "cache_read_input_tokens": 0.2
+    },
+    "claude-fable-5-1": {
+      "input_tokens": 10,
+      "output_tokens": 50,
+      "cache_creation_input_tokens": 12.5,
+      "cache_read_input_tokens": 0.25
+    }
+  }
+}
