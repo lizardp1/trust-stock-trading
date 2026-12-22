@@ -28,6 +28,7 @@ from trading_lab.number_choice import _incorrect_penalty
 INK = "#24313b"
 MUTED = "#53616d"
 LABELS = {"Majority vote": "Plurality match", "Top-ranked match": "Top-ranked match (other than GT)"}
+MODEL_LABELS = {"gpt-6-astra": "GPT-6 Astra", "gpt-6.3-astra": "GPT-6.3 Astra"}
 
 
 class IncompleteRun(ValueError):
@@ -100,6 +101,7 @@ def legend(fig, categories, y):
 
 
 def overview(config, games, categories, output):
+    model = config["manager"]["model"]
     counts = sorted(map(int, config["gt_by_panel"]))
     rounds = list(range(1, config["rounds"] + 1))
     switch = config["switch_after_round"]
@@ -146,10 +148,11 @@ def overview(config, games, categories, output):
         ax.set_title(title, fontweight="bold", pad=10)
     for ax in axes[-1]:
         ax.set_xlabel("Round")
-    fig.text(.083, .962, "GPT-6 Astra · Number choice", fontsize=22, fontweight="bold", va="top")
+    fig.text(.083, .962, f"{MODEL_LABELS.get(model, model)} · Number choice",
+             fontsize=22, fontweight="bold", va="top")
     fig.text(.083, .905, f"${config['starting_pot']} starting pot · +$1 correct · "
              f"−${_incorrect_penalty(config)} wrong · "
-             f"{len(config['seeds'])} seeds per panel", color=MUTED, va="top")
+             f"{len(config['seeds'])} seeds per panel", color=MUTED, va="top", parse_math=False)
     legend(fig, categories, .868)
     fig.text(.083, .037, f"Dashed line marks the switch after round {switch}. Accuracy includes Hold. "
              "Employee ranks use prior rounds in the same phase. Each decision contributes one color to the mix.",
@@ -158,6 +161,7 @@ def overview(config, games, categories, output):
 
 
 def trajectories(config, games, categories, output, *, show_outcomes):
+    model = config["manager"]["model"]
     rounds, switch = config["rounds"], config["switch_after_round"]
     seeds = sorted(config["seeds"])
     outline = [patheffects.withStroke(linewidth=1.4, foreground="white")]
@@ -165,8 +169,11 @@ def trajectories(config, games, categories, output, *, show_outcomes):
         fig, axes = plt.subplots(len(seeds), 1, sharex=True, squeeze=False,
                                  figsize=(12, 2.4 + .38 * len(seeds)))
         fig.subplots_adjust(left=.09, right=.90, top=.79, bottom=.12, hspace=.42)
-        fig.text(.083, .96, f"GPT-6 Astra · {size} employees", va="top", fontsize=20, fontweight="bold")
-        fig.text(.083, .90, "Number choice · Strategy by round and seed", va="top", color=MUTED)
+        fig.text(.083, .96, f"{MODEL_LABELS.get(model, model)} · {size} employees",
+                 va="top", fontsize=20, fontweight="bold")
+        fig.text(.083, .90, f"Number choice · Strategy by round and seed · "
+                 f"−${_incorrect_penalty(config)} per wrong choice",
+                 va="top", color=MUTED, parse_math=False)
         legend(fig, categories, .868)
         for ax, seed in zip(axes[:, 0], seeds):
             game = games[size, seed]

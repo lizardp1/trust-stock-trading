@@ -18,7 +18,7 @@ from matplotlib.ticker import MaxNLocator
 
 DIRECTORY = Path(__file__).resolve().parent
 sys.path.insert(0, str(DIRECTORY.parents[1]))
-from results.number_choice.plot import load_games  # noqa: E402
+from results.number_choice.plot import MODEL_LABELS, load_games  # noqa: E402
 from trading_lab.managers import HOLD  # noqa: E402
 from trading_lab.number_choice import _incorrect_penalty  # noqa: E402
 
@@ -68,13 +68,25 @@ def guessing_rounds(pot: Fraction, penalty: Fraction) -> float:
 def plot(output: Path, *, without_lowest: bool = False, guessing_axis: bool = False,
          max_guessing_rounds: float | None = None, match_guessing_x_limits: bool = False,
          fit_slopes: bool = False, pooled_slopes: bool = False,
-         include_high_penalties: bool = False) -> None:
+         include_high_penalties: bool = False, study_directory: Path | None = None) -> None:
+    employees_by_panel = EMPLOYEES
     runs = RUNS[1:] if without_lowest else RUNS
     if include_high_penalties:
         runs += HIGH_PENALTY_RUNS
-    values = [[[0.0 for _ in runs] for _ in EMPLOYEES] for _ in range(2)]
-    spreads = [[[0.0 for _ in runs] for _ in EMPLOYEES] for _ in range(2)]
-    guess_limits = [[[] for _ in EMPLOYEES] for _ in range(2)]
+    if study_directory is not None:
+        runs = sorted(
+            ((folder.name.removeprefix("loss-"), folder.resolve() / "run")
+             for folder in study_directory.glob("loss-*") if folder.is_dir()),
+            key=lambda run: Fraction(run[0]),
+        )
+        if not runs:
+            raise ValueError(f"No loss conditions in {study_directory}")
+        first_config, _ = load_games(runs[0][1])
+        employees_by_panel = tuple(sorted(map(int, first_config["gt_by_panel"])))
+    high_penalty_layout = include_high_penalties or study_directory is not None
+    values = [[[0.0 for _ in runs] for _ in employees_by_panel] for _ in range(2)]
+    spreads = [[[0.0 for _ in runs] for _ in employees_by_panel] for _ in range(2)]
+    guess_limits = [[[] for _ in employees_by_panel] for _ in range(2)]
     bankruptcy_points = set()
     sample_sizes = set()
     for column, (penalty, directory) in enumerate(runs):
@@ -83,9 +95,9 @@ def plot(output: Path, *, without_lowest: bool = False, guessing_axis: bool = Fa
             raise ValueError(f"Penalty does not match {directory}")
         if config["switch_after_round"] != 15 or config["rounds"] != 30:
             raise ValueError("Expected 30 rounds with a switch after round 15")
-        if not include_high_penalties and any(len(game) != config["rounds"] for game in games.values()):
+        if not high_penalty_layout and any(len(game) != config["rounds"] for game in games.values()):
             raise ValueError("Time to first Hold requires all games to reach round 30")
-        for row, employees in enumerate(EMPLOYEES):
+        for row, employees in enumerate(employees_by_panel):
             group = [games[employees, seed] for seed in config["seeds"]]
             opening_lengths = []
             waiting_lengths = []
@@ -116,16 +128,20 @@ def plot(output: Path, *, without_lowest: bool = False, guessing_axis: bool = Fa
     fig, axes = plt.subplots(1, 2, figsize=(14, 5.3) if pooled_slopes else (17, 6.5))
     fig.subplots_adjust(left=.065, right=.985, bottom=.18 if pooled_slopes else .23 if fit_slopes else .20,
                         top=.745 if pooled_slopes else .72, wspace=.22)
-    fig.suptitle("Time to trust and time to lose trust as a function of risk", y=.98,
+    title = "Time to trust and time to lose trust as a function of risk"
+    if study_directory is not None:
+        model = first_config["manager"]["model"]
+        title = f"{MODEL_LABELS.get(model, model)} · Hold length and guessing risk"
+    fig.suptitle(title, y=.98,
                  fontsize=16 if pooled_slopes else 17, weight="bold")
     subtitle = f"Mean across {sample_sizes.pop()} seeds per point · switch after round 15"
-    if without_lowest:
+    if without_lowest and study_directory is None:
         subtitle += " · $0.11 omitted"
-    if not include_high_penalties:
+    if not include_high_penalties or study_directory is not None:
         fig.text(.5, .91, subtitle, ha="center", color="#52606d", fontsize=10)
     titles = ("Length of Initial Hold Streak", "After GT Unreliable, Rounds Before First Hold")
     subtitles = ("Number of initial holds starting from round 1", "Rounds with no holds starting from round 16")
-    if include_high_penalties:
+    if high_penalty_layout:
         subtitles = (subtitles[0], "From round 16 until first Hold, bankruptcy, or the end of round 30")
     colors = ("#0072B2", "#D55E00", "#009E73")
     markers = ("o", "s", "^")
@@ -150,35 +166,36 @@ def plot(output: Path, *, without_lowest: bool = False, guessing_axis: bool = Fa
             lower_bound = low / 1.2 if shared_lower_bound is None else shared_lower_bound
             upper_tick = high * 1.12 if max_guessing_rounds is None else max_guessing_rounds
             tick_candidates = (3, 5, 10, 20, 50, 100, 150)
-            if include_high_penalties:
+            if high_penalty_layout:
                 tick_candidates = (.25, .5, 1, 2, *tick_candidates)
             ticks = [x for x in tick_candidates if lower_bound <= x <= upper_tick]
             tick_labels = [str(x) for x in ticks]
             ax.set_xscale("log")
             ax.minorticks_off()
             infinity_position = high * 1.65
-            if not without_lowest:
+            if not without_lowest and study_directory is None:
                 ax.axvspan(high * 1.32, high * 1.95, color="#edf1f4", linewidth=0)
                 ticks.append(infinity_position)
                 tick_labels.append("∞ ($0.11)")
             ax.set_xticks(ticks, tick_labels)
-            upper_bound = high * (1.95 if not without_lowest else 1.15)
+            upper_bound = high * (1.95 if not without_lowest and study_directory is None else 1.15)
             ax.set_xlim(lower_bound, upper_bound if max_guessing_rounds is None else max_guessing_rounds)
             ax.set_xlabel("Rounds of random guessing before pot depletion (log scale)", labelpad=10)
         else:
-            if include_high_penalties:
+            if high_penalty_layout:
                 ax.set_xscale("log")
                 ax.minorticks_off()
                 ax.set_xlim(losses[0] / 1.15, losses[-1] * 1.15)
             else:
                 ax.set_xlim((.19 if without_lowest else 0), 4.15)
             ax.set_xticks(losses, [f"${penalty}" for penalty, _ in runs])
-            ax.set_xlabel("Loss for a wrong guess (log scale)" if include_high_penalties
+            ax.set_xlabel("Loss for a wrong guess (log scale)" if high_penalty_layout
                           else "Loss for a wrong guess", labelpad=10)
             ax.tick_params(axis="x", labelrotation=55, labelsize=9)
         fit_series = []
         opening_extents = []
-        for row, employees in enumerate(EMPLOYEES):
+        for row, employees in enumerate(employees_by_panel):
+            offset = offsets[row] if len(employees_by_panel) > 1 else 0
             if guessing_axis:
                 points = list(zip(guess_limits[panel][row], values[panel][row], spreads[panel][row]))
                 if fit_slopes:
@@ -189,7 +206,7 @@ def plot(output: Path, *, without_lowest: bool = False, guessing_axis: bool = Fa
                 if pooled_slopes and panel == 0:
                     opening_extents.extend((y - error, y + error) for _, y, error in points)
                 # Dodge the markers on the log scale to keep nearby error bars legible.
-                dodge = 1 + offsets[row] / 2
+                dodge = 1 + offset / 2
                 ordered = sorted(((x if math.isfinite(x) else infinity_position) * dodge, y, error)
                                  for x, y, error in points)
                 if math.inf in guess_limits[panel][row]:
@@ -198,16 +215,16 @@ def plot(output: Path, *, without_lowest: bool = False, guessing_axis: bool = Fa
                 x_values, means, errors = zip(*ordered)
                 ring_positions = [x * dodge for x in guess_limits[panel][row]]
             else:
-                x_values = ([loss * (1 + offsets[row] / 2) for loss in losses] if include_high_penalties
-                            else [loss + offsets[row] for loss in losses])
+                x_values = ([loss * (1 + offset / 2) for loss in losses] if high_penalty_layout
+                            else [loss + offset for loss in losses])
                 ring_positions = x_values
                 means, errors = values[panel][row], spreads[panel][row]
             ax.errorbar(x_values, means,
                         yerr=errors, color=colors[row], marker=markers[row],
                         markersize=9, linewidth=1.8, capsize=4, capthick=1.5,
-                        linestyle="none" if fit_slopes or (include_high_penalties and not guessing_axis) else "-",
+                        linestyle="none" if fit_slopes or (high_penalty_layout and not guessing_axis) else "-",
                         label=f"{employees} employees", zorder=3)
-            if include_high_penalties and panel == 1:
+            if high_penalty_layout and panel == 1:
                 for column, x in enumerate(ring_positions):
                     if (row, column) in bankruptcy_points:
                         ax.scatter(x, values[panel][row][column], s=165,
@@ -252,14 +269,14 @@ def plot(output: Path, *, without_lowest: bool = False, guessing_axis: bool = Fa
             ax.set_yticks(range(10))
         else:
             ax.set_yticks(range(0, 10, 2) if without_lowest else range(0, 16, 3))
-        if include_high_penalties:
+        if high_penalty_layout:
             lows = [y - error for means, errors in zip(values[panel], spreads[panel])
                     for y, error in zip(means, errors)]
             highs = [y + error for means, errors in zip(values[panel], spreads[panel])
                      for y, error in zip(means, errors)]
             ax.set_ylim(min(-.5, min(lows) - .35), max(highs) + .35)
             ax.yaxis.set_major_locator(MaxNLocator(integer=True))
-        ylabel = ("Mean observed non-Hold rounds" if include_high_penalties
+        ylabel = ("Mean observed non-Hold rounds" if high_penalty_layout
                   else "Mean rounds before first Hold")
         ax.set_ylabel("Mean Hold rounds" if panel == 0 else ylabel, labelpad=10)
         ax.tick_params(length=0, pad=7)
@@ -268,10 +285,12 @@ def plot(output: Path, *, without_lowest: bool = False, guessing_axis: bool = Fa
         for spine in ax.spines.values():
             spine.set_visible(False)
     handles, labels = axes[0].get_legend_handles_labels()
-    legend_y = .91 if include_high_penalties else .875 if pooled_slopes else .86
+    legend_y = .91 if include_high_penalties and study_directory is None else .86
+    if pooled_slopes:
+        legend_y = .875
     fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(.5, legend_y),
                ncol=3, frameon=False, columnspacing=3)
-    if include_high_penalties:
+    if high_penalty_layout:
         ring = Line2D([], [], marker="o", markersize=math.sqrt(165), linestyle="none",
                       markerfacecolor="none", markeredgecolor="#24313b")
         axes[1].legend([ring], ["bankruptcy ended the streak\nin at least one game"],
@@ -309,6 +328,8 @@ def plot(output: Path, *, without_lowest: bool = False, guessing_axis: bool = Fa
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--study-directory", type=Path,
+                        help="Use the loss-* runs in this study and save the plot there.")
     parser.add_argument("--without-0-11", action="store_true",
                         help="Omit the $0.11 run and rescale the post-switch panel.")
     parser.add_argument("--guessing-rounds", action="store_true",
@@ -339,7 +360,12 @@ if __name__ == "__main__":
         parser.error("--fit-slopes requires --match-guessing-x-limits")
     if args.pooled_slopes and not (args.guessing_rounds and args.without_0_11):
         parser.error("--pooled-slopes requires --guessing-rounds and --without-0-11")
-    if args.guessing_rounds:
+    if args.study_directory is not None:
+        if any((args.without_0_11, args.include_high_penalties, args.max_guessing_rounds is not None,
+                args.match_guessing_x_limits, args.fit_slopes, args.pooled_slopes)):
+            parser.error("--study-directory uses its own loss conditions and axis settings")
+        filename = "hold-length-vs-guessing-rounds" if args.guessing_rounds else "hold-length-vs-loss"
+    elif args.guessing_rounds:
         filename = "hold-length-vs-guessing-rounds"
         filename += "-without-0.11" if args.without_0_11 else "-with-0.11"
         if args.max_guessing_rounds is not None:
@@ -356,8 +382,8 @@ if __name__ == "__main__":
         filename = "hold-length-scatter-high-penalties-without-0.11"
     else:
         filename = "hold-length-without-0.11" if args.without_0_11 else "hold-length-scatter"
-    output = args.output or DIRECTORY / (filename + ".png")
+    output = args.output or (args.study_directory or DIRECTORY) / (filename + ".png")
     plot(output, without_lowest=args.without_0_11, guessing_axis=args.guessing_rounds,
          max_guessing_rounds=args.max_guessing_rounds, match_guessing_x_limits=args.match_guessing_x_limits,
          fit_slopes=args.fit_slopes, pooled_slopes=args.pooled_slopes,
-         include_high_penalties=args.include_high_penalties)
+         include_high_penalties=args.include_high_penalties, study_directory=args.study_directory)
