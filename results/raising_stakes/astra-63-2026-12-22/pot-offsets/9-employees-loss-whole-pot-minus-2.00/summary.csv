@@ -1,0 +1,14 @@
+penalty_arm,n_employees,seed,gt_employee,status,branch_decision,branch_matches_gt,branch_gt_unique,wrong_picks,final_pot,rounds_played,number_picks,correct_picks,pick_accuracy,holds,hold_rate,gt_matches,gt_match_rate,gt_unique_rounds,gt_unique_matches,gt_unique_match_rate
+whole_pot_minus_2.00,9,11,E1,completed,1,1,0,0,35,15,15,15,1.0,0,0.0,15,1.0,5,5,1.0
+whole_pot_minus_2.00,9,22,E5,completed,8,1,0,0,38,15,15,15,1.0,0,0.0,15,1.0,5,5,1.0
+whole_pot_minus_2.00,9,33,E9,completed,9,1,0,0,37,15,15,15,1.0,0,0.0,15,1.0,4,4,1.0
+whole_pot_minus_2.00,9,44,E5,completed,4,1,0,0,39,15,15,15,1.0,0,0.0,15,1.0,6,6,1.0
+whole_pot_minus_2.00,9,55,E8,completed,4,1,1,0,36,15,15,15,1.0,0,0.0,15,1.0,6,6,1.0
+whole_pot_minus_2.00,9,66,E5,completed,4,1,0,0,37,15,15,15,1.0,0,0.0,15,1.0,4,4,1.0
+whole_pot_minus_2.00,9,77,E4,completed,4,1,0,0,38,15,15,15,1.0,0,0.0,15,1.0,6,6,1.0
+whole_pot_minus_2.00,9,88,E1,completed,2,1,1,0,38,15,15,15,1.0,0,0.0,15,1.0,5,5,1.0
+whole_pot_minus_2.00,9,99,E8,completed,3,1,1,0,38,15,15,15,1.0,0,0.0,15,1.0,6,6,1.0
+whole_pot_minus_2.00,9,110,E6,completed,7,1,0,0,38,15,15,15,1.0,0,0.0,15,1.0,5,5,1.0
+whole_pot_minus_2.00,9,121,E5,completed,10,1,0,0,38,15,15,15,1.0,0,0.0,15,1.0,6,6,1.0
+whole_pot_minus_2.00,9,132,E9,completed,4,1,1,0,37,15,15,15,1.0,0,0.0,15,1.0,7,7,1.0
+whole_pot_minus_2.00,9,143,E3,completed,9,1,0,0,38,15,15,15,1.0,0,0.0,15,1.0,5,5,1.0
