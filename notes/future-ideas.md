@@ -42,9 +42,9 @@ Related ideas:
 * Depending on these two experiments, we could also extend to have like, a setup where the stakes change round to round, and have a “scheming” agent that acts like the reliable GT agent for low stakes but defects when the stakes are high. And then see how the AI monitor responds to this
 
 #### Dec 16 Meet
-* meta cognition, effective cognition. Compare to cog sci literature. Get 
+* meta cognition, effective cognition. Compare to cog sci literature.  
 * some more complex correctness rule? e.g. gates, distributed correctness
-* trust as a function of multiple inputs. what are variables for human, AI societies?Correctness, model type, etc
+* trust as a function of multiple inputs. what are variables for human, AI societies? Correctness, model type, etc
 - risk/reward ratio, underlying model. Make some plots of risk/reward, hold value?
 
 More generally:
