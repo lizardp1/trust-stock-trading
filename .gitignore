@@ -13,3 +13,4 @@ dist/
 /results/smoke-test*/
 .vscode/
 */.runtime/
+/AGENTS.md
