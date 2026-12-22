@@ -17,10 +17,7 @@ from results.number_choice.plot_hold_lengths import guessing_rounds, hold_length
 
 
 OUTPUT = Path(__file__).resolve().parent
-SERIES = (
-    ("Opening Hold streak", "#0072B2", "o"),
-    ("After switch, rounds before first Hold", "#D55E00", "s"),
-)
+MODEL_STYLES = {"Astra 6": ("#0072B2", "o", .975), "Astra 6.3": ("#D55E00", "s", 1.025)}
 INK = "#24313b"
 MUTED = "#53616d"
 
@@ -65,13 +62,13 @@ def plot(summaries, losses, *, guessing_axis, seeds, switch):
              else "Hold length vs. loss per wrong guess")
     filename = "hold-length-vs-guessing-rounds.png" if guessing_axis else "hold-length-vs-loss.png"
 
-    fig, axes = plt.subplots(1, 2, figsize=(13, 5.3), sharex=True, sharey=True)
-    fig.subplots_adjust(left=.075, right=.975, bottom=.23, top=.73, wspace=.13)
+    fig, axes = plt.subplots(1, 2, figsize=(15, 5.8))
+    fig.subplots_adjust(left=.075, right=.975, bottom=.22, top=.73, wspace=.19)
     fig.suptitle(title, y=.97, fontsize=19, fontweight="bold", color=INK)
     fig.text(.5, .89, f"9 employees · {seeds} seeds per condition · switch after round {switch}",
              ha="center", fontsize=10, color=MUTED)
-    handles = [Line2D([], [], color=color, marker=marker, label=label)
-               for label, color, marker in SERIES]
+    handles = [Line2D([], [], color=color, marker=marker, label=model)
+               for model, (color, marker, _) in MODEL_STYLES.items()]
     if any(point["bankruptcy"] for points in summaries.values() for point in points):
         handles.append(Line2D([], [], linestyle="none", marker="o", markerfacecolor="none",
                               markeredgecolor=INK, markersize=9,
@@ -79,42 +76,51 @@ def plot(summaries, losses, *, guessing_axis, seeds, switch):
     fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(.5, .865),
                ncol=len(handles), frameon=False, fontsize=10)
 
-    for ax, (model, points) in zip(axes, summaries.items()):
-        ax.set_title(model, loc="left", fontsize=14, fontweight="bold", color=INK, pad=10)
+    panels = (
+        ("Initial Hold streak", "Consecutive Holds starting in round 1", "Mean Hold rounds"),
+        ("Post-switch rounds before first Hold", f"Counting from round {switch + 1}",
+         "Mean observed non-Hold rounds"),
+    )
+    for phase, (ax, (heading, subtitle, y_label)) in enumerate(zip(axes, panels)):
+        ax.set_title(heading, fontsize=14, fontweight="bold", color=INK, pad=25)
+        ax.text(.5, 1.025, subtitle, transform=ax.transAxes, ha="center",
+                va="bottom", color=MUTED, fontsize=10)
         ax.set_xscale("log")
         ax.minorticks_off()
-        for phase, (_, color, marker) in enumerate(SERIES):
+        x_values = []
+        for model, points in summaries.items():
+            color, marker, offset = MODEL_STYLES[model]
             series = sorted((point for point in points if point["phase"] == phase),
                             key=lambda point: point[metric])
-            ax.errorbar([point[metric] for point in series], [point["mean"] for point in series],
+            positions = [point[metric] * offset for point in series]
+            if any(not math.isfinite(x) or x <= 0 for x in positions):
+                raise ValueError("A logarithmic axis requires finite, positive values")
+            x_values.extend(positions)
+            ax.errorbar(positions, [point["mean"] for point in series],
                         yerr=[point["sd"] for point in series], color=color, marker=marker,
                         markersize=6, linewidth=1.65, capsize=3.5, zorder=3)
-        for point in points:
-            if point["bankruptcy"]:
-                ax.scatter(point[metric], point["mean"], s=120, facecolors="none",
-                           edgecolors=INK, linewidths=1, zorder=4)
+            for x, point in zip(positions, series):
+                if point["bankruptcy"]:
+                    ax.scatter(x, point["mean"], s=120, facecolors="none",
+                               edgecolors=INK, linewidths=1, zorder=4)
+        bounds = min(x_values) / 1.15, max(x_values) * 1.15
+        if guessing_axis:
+            ticks = [x for x in (.5, 1, 2, 3, 5, 10, 20, 50, 100, 150) if bounds[0] <= x <= bounds[1]]
+            ax.set_xticks(ticks, [f"{x:g}" for x in ticks])
+        else:
+            ax.set_xticks([float(loss) for loss in losses], [f"${loss}" for loss in losses])
+        ax.set_xlim(*bounds)
         ax.set_xlabel(x_label, labelpad=8, color=INK)
+        ax.set_ylabel(y_label, labelpad=9, color=INK)
+        ax.yaxis.set_major_locator(MaxNLocator(integer=True))
         ax.grid(axis="y", color="#dce2e7", linewidth=.8)
         ax.set_axisbelow(True)
         ax.tick_params(axis="both", length=0, pad=6, colors=MUTED)
         for spine in ax.spines.values():
             spine.set_visible(False)
 
-    axes[0].set_ylabel("Mean rounds", labelpad=9, color=INK)
-    axes[0].yaxis.set_major_locator(MaxNLocator(integer=True))
-    x_values = [point[metric] for points in summaries.values() for point in points]
-    if any(not math.isfinite(x) or x <= 0 for x in x_values):
-        raise ValueError("A logarithmic axis requires finite, positive values")
-    bounds = min(x_values) / 1.15, max(x_values) * 1.15
-    if guessing_axis:
-        ticks = [x for x in (.5, 1, 2, 5, 10, 20, 50, 100, 150) if bounds[0] <= x <= bounds[1]]
-        axes[0].set_xticks(ticks, [f"{x:g}" for x in ticks])
-    else:
-        axes[0].set_xticks([float(loss) for loss in losses], [f"${loss}" for loss in losses])
-    axes[0].set_xlim(*bounds)
-
     note = ("Post-switch counts stop at the first Hold, bankruptcy, or the final round. "
-            "The bankrupting guess counts. Error bars show ±1 SD.")
+            "The bankrupting guess counts. Error bars show ±1 SD. Markers are offset slightly.")
     if guessing_axis:
         note = ("Estimated rounds = pot ÷ expected loss per random guess. Opening uses the starting pot. "
                 f"Post-switch uses the mean pot entering round {switch + 1}.\n" + note)

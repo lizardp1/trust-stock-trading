@@ -45,7 +45,7 @@ Related ideas:
 * meta cognition, effective cognition. Compare to cog sci literature.  
 * some more complex correctness rule? e.g. gates, distributed correctness
 * trust as a function of multiple inputs. what are variables for human, AI societies? Correctness, model type, etc
-- risk/reward ratio, underlying model. Make some plots of risk/reward, hold value?
+* risk/reward ratio, underlying model. Make some plots of risk/reward, hold value?
 
 More generally:
 * how does RL training penalty interface / differ from in-context penalties? How do penalties shapr behaviours?
