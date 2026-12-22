@@ -183,6 +183,7 @@ def run_episode(
     *,
     number_actions: tuple[int, ...] = (0, 1),
     stop_on_bankruptcy: bool = True,
+    stop_after_round: int | None = None,
 ) -> list[dict]:
     if not truth or len(truth) != len(votes):
         raise ValueError("Truth and vote rows must have the same nonzero length")
@@ -192,6 +193,10 @@ def run_episode(
         raise ValueError("allow_hold must be a boolean")
     if type(stop_on_bankruptcy) is not bool:
         raise ValueError("stop_on_bankruptcy must be a boolean")
+    if stop_after_round is not None and (
+        type(stop_after_round) is not int or not 1 <= stop_after_round <= len(truth)
+    ):
+        raise ValueError("stop_after_round must be within the game horizon")
     validate_starting_pot(starting_pot, allow_hold, feedback, incorrect_penalty, allow_fractional_penalty=True)
     if history_window is not None and (type(history_window) is not int or history_window < 0):
         raise ValueError("history_window must be null or a nonnegative integer")
@@ -244,6 +249,6 @@ def run_episode(
         if pot is not None:
             past.update({field: record[field] for field in ('pot_before', 'pot_change', 'pot_after')})
         history.append(past)
-        if stop_on_bankruptcy and pot is not None and pot <= 0:
+        if number == stop_after_round or (stop_on_bankruptcy and pot is not None and pot <= 0):
             break
     return records

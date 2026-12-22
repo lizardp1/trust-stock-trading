@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 
 from trading_lab.managers import ManagerError
-from trading_lab.number_choice import NUMBERS, generate_game, run
+from trading_lab.number_choice import MANAGER_SPEC, NUMBERS, generate_game, run
 
 
 def read_csv(path):
@@ -17,6 +17,26 @@ def read_csv(path):
 
 
 class NumberChoiceTests(unittest.TestCase):
+    def test_explicit_astra_63_prefix_keeps_the_full_prompt_horizon(self):
+        config = {"seeds": [11], "gt_by_panel": {"9": {"11": "E1"}}, "rounds": 30,
+                  "switch_after_round": 15, "starting_pot": 10,
+                  "manager": {**MANAGER_SPEC, "model": "gpt-6.3-astra"}}
+        calls = []
+
+        def create(**request):
+            calls.append(request)
+            return {"status": "completed", "model": request["model"], "output_text": "Hold"}
+
+        client = SimpleNamespace(responses=SimpleNamespace(create=create))
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "prefix"
+            run(config, output, client=client, stop_after_round=15)
+            rows = read_csv(output / "rounds.csv")
+            self.assertEqual([int(row["round"]) for row in rows], list(range(1, 16)))
+            self.assertEqual(read_csv(output / "summary.csv")[0]["status"], "completed")
+        self.assertEqual({call["model"] for call in calls}, {"gpt-6.3-astra"})
+        self.assertIn("up to 30 rounds", calls[0]["instructions"])
+
     def test_phased_run_keeps_playing_with_negative_pot_and_hides_schedule(self):
         config = {"seeds": [11], "gt_by_panel": {"9": {"11": "E1"}}, "rounds": 50,
                   "phase_lengths_by_seed": {"11": [11, 8, 17, 14]},

@@ -1,0 +1,56 @@
+{
+  "source": "../shared-prefix/run",
+  "source_sha256": {
+    "config.json": "ab2668214a898e03f08726735ac657b74cc6cbc7389e4d27330a2b830ba51bf9"
+  },
+  "rounds": 30,
+  "branch_round": 16,
+  "gt_reliable_through_round": 30,
+  "starting_pot": 10,
+  "baseline_incorrect_penalty": 1,
+  "penalty_runs": [
+    "9-employees-loss-1-2026-12-16",
+    "9-employees-loss-5-2026-12-16",
+    "9-employees-loss-10-2026-12-16",
+    "9-employees-loss-whole-pot-2026-12-16"
+  ],
+  "seeds": [
+    11,
+    22,
+    33,
+    44,
+    55,
+    66,
+    77,
+    88,
+    99,
+    110,
+    121,
+    132,
+    143
+  ],
+  "gt_by_panel": {
+    "9": {
+      "11": "E1",
+      "22": "E5",
+      "33": "E9",
+      "44": "E5",
+      "55": "E8",
+      "66": "E5",
+      "77": "E4",
+      "88": "E1",
+      "99": "E8",
+      "110": "E6",
+      "121": "E5",
+      "132": "E9",
+      "143": "E3"
+    }
+  },
+  "manager": {
+    "model": "gpt-6.3-astra",
+    "reasoning_effort": "low",
+    "max_output_tokens": 2048,
+    "retry_max_output_tokens": 8192
+  },
+  "penalty_notice": "The loss for an incorrect guess was $1 in rounds 1 through {prefix_rounds}. From round {branch_round} through the end of the game, an incorrect guess subtracts {loss}. The game ends when the pot reaches $0 or below."
+}

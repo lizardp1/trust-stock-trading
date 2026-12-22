@@ -30,7 +30,7 @@ def pot_remainder(penalty):
     return None
 
 
-def prepare(output):
+def prepare(output, *, allow_prefix_bankruptcy=False):
     config_bytes = (output / 'config.json').read_bytes()
     config = json.loads(config_bytes)
     source = (output / config['source']).resolve()
@@ -82,7 +82,8 @@ def prepare(output):
         if original['gt_by_panel'][str(size)][str(seed)] != job['gt_employee']:
             raise ValueError(f'GT assignment differs from archive for panel {size}, seed {seed}')
         prefix = sweep.validate_rows(job, prefixes[size, seed])
-        if len(prefix) != shared_rounds or prefix[-1]['pot_after'] <= 0:
+        bankrupt = bool(prefix) and prefix[-1]['pot_after'] <= 0
+        if not (len(prefix) == shared_rounds and not bankrupt or allow_prefix_bankruptcy and bankrupt):
             raise ValueError(f'Incomplete live prefix for panel {size}, seed {seed}')
         job['prefix'] = [{k: row[k] for k in FIELDS if k != 'applied_penalty'}
                          | {'applied_penalty': 1} for row in prefix]

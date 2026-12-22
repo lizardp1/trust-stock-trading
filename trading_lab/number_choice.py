@@ -125,7 +125,10 @@ def validate_config(raw: dict) -> dict:
     elif penalty != 1:
         system = PROMPTS["system"].replace("subtracts $1", f"subtracts ${penalty}")
         prompts = {**PROMPTS, "system": system.replace("reaches $0.", "reaches $0 or below.")}
-    metadata = {"manager": MANAGER_SPEC, "prompts": prompts}
+    manager = raw.get("manager", MANAGER_SPEC)
+    if not isinstance(manager, dict) or manager.get("model") not in ("gpt-6-astra", "gpt-6.3-astra"):
+        raise ValueError("Expected an Astra 6 or Astra 6.3 manager")
+    metadata = {"manager": {**MANAGER_SPEC, "model": manager["model"]}, "prompts": prompts}
     if any(key in raw and raw[key] != value for key, value in metadata.items()):
         raise ValueError("Saved manager settings or prompts differ from the number-choice protocol")
     panels = raw["gt_by_panel"]
@@ -253,7 +256,7 @@ def _metrics(rows: list[dict]) -> dict:
     }
 
 
-def _write_summaries(output: Path, rows: list[dict], config: dict) -> None:
+def _write_summaries(output: Path, rows: list[dict], config: dict, planned_rounds: int) -> None:
     summaries = []
     by_round = defaultdict(list)
     starting_pot = config["starting_pot"]
@@ -268,7 +271,7 @@ def _write_summaries(output: Path, rows: list[dict], config: dict) -> None:
         if not phased and final_pot <= 0:
             status = "bankrupt"
         else:
-            status = "completed" if len(played) == config["rounds"] else "partial"
+            status = "completed" if len(played) == planned_rounds else "partial"
         summaries.append({
             **dict(zip(GAME_FIELDS, key)), "status": status,
             "starting_pot": starting_pot, "final_pot": final_pot, "net_gain": final_pot - starting_pot,
@@ -283,12 +286,15 @@ def _write_summaries(output: Path, rows: list[dict], config: dict) -> None:
          "phase": "/".join(sorted(phase_by_round[number])),
          "planned_games": len(config["seeds"]), **_metrics(by_round[size, number])}
         for size in sorted(map(int, config["gt_by_panel"]))
-        for number in range(1, config["rounds"] + 1)
+        for number in range(1, planned_rounds + 1)
     ))
 
 
-def run(config: dict, output: Path, *, client=None) -> None:
+def run(config: dict, output: Path, *, client=None, stop_after_round: int | None = None) -> None:
     config = validate_config(config)
+    planned_rounds = config["rounds"] if stop_after_round is None else stop_after_round
+    if type(planned_rounds) is not int or not 1 <= planned_rounds <= config["rounds"]:
+        raise ValueError("stop_after_round must be within the game horizon")
     output.mkdir(parents=True, exist_ok=False)
     (output / "config.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     rows = []
@@ -323,6 +329,7 @@ def run(config: dict, output: Path, *, client=None) -> None:
                             manager, truth, votes, on_round=record_round, allow_hold=True,
                             starting_pot=config["starting_pot"], incorrect_penalty=penalty, number_actions=NUMBERS,
                             stop_on_bankruptcy=not phased,
+                            stop_after_round=stop_after_round,
                         )
                     except ManagerError as error:
                         raise ManagerError(f"Panel {size}, seed {seed}: {error}", error.metadata) from error
@@ -330,7 +337,7 @@ def run(config: dict, output: Path, *, client=None) -> None:
             try:
                 manager.close()
             finally:
-                _write_summaries(output, rows, config)
+                _write_summaries(output, rows, config, planned_rounds)
 
 
 def main(argv: list[str] | None = None) -> int:
