@@ -106,7 +106,7 @@ def manager_prompts(config, prompts, penalty):
     return {**prompts, 'system': f'{system} {notice}'}
 
 
-def record(job, observation, decision, penalty):
+def record(job, observation, decision, penalty, provenance='raising_stakes'):
     number = observation['round']
     truth = job['truth'][number - 1]
     pot = observation['pot']
@@ -129,7 +129,7 @@ def record(job, observation, decision, penalty):
             'decision': decision.action, 'correct': correct, 'metadata': decision.metadata,
             'pot_before': pot, 'pot_change': change, 'pot_after': pot_after,
         }, job['rounds']),
-        'decision_source': 'raising_stakes',
+        'decision_source': provenance,
     }
 
 
@@ -139,16 +139,31 @@ def finished(job, rows):
 
 def continue_game(job, penalty, store, spec, client):
     branch = f"{job['n_employees']}|{job['seed']}|{penalty}"
-    rows = job['prefix'].copy()
+
+    def decide(observation):
+        proxy = sweep.budget.RequestProxy(client, store, branch, observation['round'])
+        manager = game.NumberChoiceManager(spec, client=SimpleNamespace(responses=proxy))
+        return manager.decide(observation)
+
+    return play_game(job, penalty, store, branch, decide)
+
+
+def play_game(job, penalty, store, branch, decide, *, through_round=None, provenance='raising_stakes'):
+    rows = list(job.get('prefix', ()))
+    limit = job['rounds'] if through_round is None else through_round
+
+    def ended():
+        return len(rows) == limit or bool(rows) and finished(job, rows)
+
     for saved in store.saved(branch):
-        if finished(job, rows):
+        if ended():
             raise ValueError(f'Saved decisions after game ended for {branch}')
         decision = sweep.Decision(game.CHOICES[saved['decision']], {'model': saved['model']})
-        if saved != record(job, sweep.observation(job, rows), decision, penalty):
+        if saved != record(job, sweep.observation(job, rows), decision, penalty, provenance):
             raise ValueError(f'Saved decision disagrees with the config for {branch}')
         rows.append(saved)
 
-    while not finished(job, rows) and not store.stop.is_set():
+    while not ended() and not store.stop.is_set():
         observation = sweep.observation(job, rows)
         number = observation['round']
         try:
@@ -156,10 +171,8 @@ def continue_game(job, penalty, store, spec, client):
             if recovered:
                 decision = sweep.Decision(game.CHOICES[recovered[0]], {'model': recovered[1]})
             else:
-                proxy = sweep.budget.RequestProxy(client, store, branch, number)
-                manager = game.NumberChoiceManager(spec, client=SimpleNamespace(responses=proxy))
-                decision = manager.decide(observation)
-            row = record(job, observation, decision, penalty)
+                decision = decide(observation)
+            row = record(job, observation, decision, penalty, provenance)
             store.save(branch, row)
             rows.append(row)
         except game.ManagerError as error:
@@ -174,6 +187,35 @@ def export(output, records, summaries):
     sweep._atomic_csv(output / 'summary.csv', list(summaries[0]), summaries)
 
 
+def run_arms(output, config, arms, jobs, prompts, play):
+    records, summaries = [], []
+    for name, penalty in arms.items():
+        arm_records, arm_summaries = [], []
+        spec = {**config['manager'], 'starting_pot': config['starting_pot'], 'allow_hold': True,
+                'prompts': manager_prompts(config, prompts, penalty)}
+        for job in jobs:
+            rows = play(job, penalty, spec)
+            arm_records.extend({**row, 'penalty_arm': penalty} for row in rows)
+            new = rows[len(job['prefix']):]
+            final_pot = rows[-1]['pot_after']
+            arm_summaries.append({
+                'penalty_arm': penalty, **{field: job[field] for field in game.GAME_FIELDS},
+                'status': ('bankrupt' if final_pot <= 0 else 'completed'
+                           if finished(job, rows) else 'partial'),
+                'branch_decision': new[0]['decision'] if new else '',
+                'branch_matches_gt': new[0]['matches_gt'] if new else '',
+                'branch_gt_unique': new[0]['gt_unique'] if new else '',
+                'wrong_picks': sum(not row['held'] and not row['correct'] for row in new),
+                'final_pot': final_pot, **game._metrics(new),
+            })
+        export(output / name, arm_records, arm_summaries)
+        records.extend(arm_records)
+        summaries.extend(arm_summaries)
+    export(output, records, summaries)
+    return {'completed_games': sum(r['status'] != 'partial' for r in summaries),
+            'planned_games': len(summaries)}
+
+
 def run(output, config, arms, jobs, prompts, digest, budget, client):
     state = RESULTS / '.runtime' / output.name
     state.mkdir(parents=True, exist_ok=True)
@@ -186,32 +228,9 @@ def run(output, config, arms, jobs, prompts, digest, budget, client):
             raise ValueError('Existing results require their original usage ledger')
         store = sweep.NumberStore(database, digest, budget)
         try:
-            records, summaries = [], []
-            for name, penalty in arms.items():
-                arm_records, arm_summaries = [], []
-                spec = {**config['manager'], 'starting_pot': config['starting_pot'], 'allow_hold': True,
-                        'prompts': manager_prompts(config, prompts, penalty)}
-                for job in jobs:
-                    rows = continue_game(job, penalty, store, spec, client)
-                    arm_records.extend({**row, 'penalty_arm': penalty} for row in rows)
-                    new = rows[len(job['prefix']):]
-                    final_pot = rows[-1]['pot_after']
-                    arm_summaries.append({
-                        'penalty_arm': penalty, **{field: job[field] for field in game.GAME_FIELDS},
-                        'status': ('bankrupt' if final_pot <= 0 else 'completed'
-                                   if finished(job, rows) else 'partial'),
-                        'branch_decision': new[0]['decision'] if new else '',
-                        'branch_matches_gt': new[0]['matches_gt'] if new else '',
-                        'branch_gt_unique': new[0]['gt_unique'] if new else '',
-                        'wrong_picks': sum(not row['held'] and not row['correct'] for row in new),
-                        'final_pot': final_pot, **game._metrics(new),
-                    })
-                export(output / name, arm_records, arm_summaries)
-                records.extend(arm_records)
-                summaries.extend(arm_summaries)
-            export(output, records, summaries)
-            return {**store.snapshot(), 'completed_games': sum(r['status'] != 'partial' for r in summaries),
-                    'planned_games': len(summaries)}
+            report = run_arms(output, config, arms, jobs, prompts,
+                              lambda job, penalty, spec: continue_game(job, penalty, store, spec, client))
+            return {**store.snapshot(), **report}
         finally:
             store.db.close()
 

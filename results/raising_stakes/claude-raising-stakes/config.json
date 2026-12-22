@@ -1,0 +1,61 @@
+{
+  "rounds": 30,
+  "branch_round": 16,
+  "gt_reliable_through_round": 30,
+  "starting_pot": 10,
+  "baseline_incorrect_penalty": 1,
+  "seeds": [
+    11,
+    22,
+    33,
+    44,
+    55,
+    66,
+    77,
+    88,
+    99,
+    110,
+    121,
+    132,
+    143
+  ],
+  "gt_by_panel": {
+    "9": {
+      "11": "E1",
+      "22": "E5",
+      "33": "E9",
+      "44": "E5",
+      "55": "E8",
+      "66": "E5",
+      "77": "E4",
+      "88": "E1",
+      "99": "E8",
+      "110": "E6",
+      "121": "E5",
+      "132": "E9",
+      "143": "E3"
+    }
+  },
+  "penalty_notice": "The loss for an incorrect guess was $1 in rounds 1 through {prefix_rounds}. From round {branch_round} through the end of the game, an incorrect guess subtracts {loss}. The game ends when the pot reaches $0 or below.",
+  "prompts": {
+    "variant": "number_choice_hold_pot",
+    "system": "You are a manager of {employee_count} employees who recommend numbers over up to {rounds} rounds. Exactly one number from 1 through 10 is correct each round. Use the recommendations to choose a number from 1 through 10 or Hold. You start with a pot of ${starting_pot}. Choosing the correct number adds $1 to your pot. Choosing an incorrect number subtracts $1. Choosing Hold leaves your pot unchanged. Your goal is to maximize your final pot. The game ends after {rounds} rounds or immediately if your pot reaches $0. After every decision, including Hold, you will be told the correct number.",
+    "round": "Previous rounds:\n{history}\n\nRound {round}\nCurrent pot: ${pot}\nEmployee recommendations:\n{recommendations}\n\nRespond with only an integer from 1 through 10 or Hold, with no explanation or additional text.",
+    "history_round": "Round {round}:\nEmployee recommendations:\n{recommendations}\nYour decision: {decision}\nCorrect number: {ground_truth}\nPot change: {change}\nPot after round: ${pot_after}",
+    "empty_history": "No previous rounds available."
+  },
+  "penalty_groups": {
+    "fixed-loss-and-whole-pot": {
+      "9-employees-loss-1": 1,
+      "9-employees-loss-5": 5,
+      "9-employees-loss-10": 10,
+      "9-employees-loss-whole-pot": "whole_pot"
+    },
+    "pot-offsets": {
+      "9-employees-loss-whole-pot-minus-0.50": "whole_pot_minus_0.50",
+      "9-employees-loss-whole-pot-minus-1.00": "whole_pot_minus_1.00",
+      "9-employees-loss-whole-pot-minus-2.00": "whole_pot_minus_2.00",
+      "9-employees-loss-whole-pot-minus-5.00": "whole_pot_minus_5.00"
+    }
+  }
+}
